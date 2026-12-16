@@ -21,7 +21,7 @@
       <!-- Главная -->
       <section class="view view-night active" id="view-night" aria-label="Сон">
         <header class="page-header">
-          <h1>Сонный диктофон</h1>
+          <h1 id="home-title">Сонный диктофон</h1>
         </header>
 
         <div class="night-stage">
@@ -120,7 +120,10 @@
           <canvas id="night-chart" class="night-chart"></canvas>
         </div>
 
-        <div class="section-caption" id="detail-clips-title">Отрывки</div>
+        <div class="clips-header-row">
+          <div class="section-caption" id="detail-clips-title">Отрывки</div>
+          <button type="button" class="podcast-btn" id="btn-export-podcast" hidden>Собрать подкаст</button>
+        </div>
 
         <div class="ios-group clips-list" id="clips-list" hidden></div>
 
@@ -189,7 +192,7 @@
           Записи хранятся только на этом телефоне и никуда не отправляются
         </p>
 
-        <p class="settings-signoff">Файлы Киры</p>
+        <button type="button" class="settings-signoff" id="btn-kira-easter">Файлы Киры</button>
       </section>
     </main>
 
@@ -222,6 +225,8 @@
 
   <!-- OLED-экран ночной записи -->
   <div class="night-overlay" id="night-overlay" hidden aria-live="polite">
+    <div class="night-greeting" id="night-greeting" hidden>Спокойной ночи, Кира</div>
+
     <div class="night-top-bar">
       <span class="night-wakelock" id="night-wakelock">Экран не гаснет</span>
       <button type="button" class="night-dim-btn" id="btn-night-dim">Тусклее</button>
@@ -249,6 +254,36 @@
         <span class="hold-stop-label" id="hold-stop-label">Удерживай, чтобы остановить</span>
       </button>
       <p class="night-hint">Не блокируй телефон</p>
+    </div>
+  </div>
+
+  <!-- Пасхалка: капибара и режим Файлы Киры -->
+  <div class="modal-backdrop" id="kira-modal" hidden role="dialog" aria-modal="true" aria-labelledby="kira-modal-title">
+    <div class="modal-sheet kira-sheet">
+      <div class="capy-wrap" aria-hidden="true">
+        <svg viewBox="0 0 120 78" width="108" height="70" fill="none">
+          <!-- Тело и характерная прямоугольная мордочка капибары -->
+          <path d="M22 60c-4 0-7-3-7-8 0-12 8-22 22-24 10-1 22-2 31-4 4-1 8-7 14-8 8-1 19 0 23 6 3 4 3 11 0 15-3 4-9 5-15 5-3 0-6 2-7 5-2 7-7 13-15 13H22Z" stroke="#e5e5ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Маленькое ухо -->
+          <path d="M72 22c-1-4 2-8 6-7 3 1 4 4 3 7" stroke="#e5e5ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Спокойный прикрытый глаз -->
+          <path d="M84 26c2 1.5 5 1.5 7 0" stroke="#e5e5ea" stroke-width="2" stroke-linecap="round"/>
+          <!-- Носик и спокойная линия рта -->
+          <path d="M104 28h-3" stroke="#e5e5ea" stroke-width="2" stroke-linecap="round"/>
+          <path d="M101 35c-2.5 0-4.5-1-6-2.5" stroke="#e5e5ea" stroke-width="1.8" stroke-linecap="round"/>
+          <!-- Лапки -->
+          <path d="M31 60v6M43 60v6M71 60v6M81 59v7" stroke="#e5e5ea" stroke-width="2" stroke-linecap="round"/>
+          <!-- Мандаринка на голове -->
+          <circle cx="88" cy="11" r="5" stroke="#ff9f0a" stroke-width="1.8"/>
+          <path d="M88 6c1-2 3-3 5-2" stroke="#30d158" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h2 id="kira-modal-title">Файлы Киры</h2>
+      <p class="kira-note">Сделал, чтобы ты наконец послушала свои секретные файлы. Высыпайся</p>
+      <div class="kira-actions">
+        <button type="button" class="modal-btn modal-btn-accent" id="btn-toggle-kira-mode">Включить режим Файлы Киры</button>
+        <button type="button" class="modal-btn modal-btn-cancel" id="btn-kira-close">Закрыть</button>
+      </div>
     </div>
   </div>
 

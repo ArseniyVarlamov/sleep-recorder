@@ -347,3 +347,69 @@ export function loudnessDots(peakDb, floorDb) {
   if (d < 34) return 4;
   return 5;
 }
+
+// Находит PCM-данные в стандартном WAV-буфере (ищет чанк 'data').
+function extractWavPcm(buf) {
+  if (!buf || buf.byteLength <= 44) return null;
+  const view = new DataView(buf);
+  let off = 12;
+  while (off + 8 <= buf.byteLength) {
+    const id =
+      String.fromCharCode(view.getUint8(off)) +
+      String.fromCharCode(view.getUint8(off + 1)) +
+      String.fromCharCode(view.getUint8(off + 2)) +
+      String.fromCharCode(view.getUint8(off + 3));
+    const size = view.getUint32(off + 4, true);
+    const dataStart = off + 8;
+    if (id === 'data') {
+      const len = Math.min(size, buf.byteLength - dataStart);
+      return len > 0 ? new Uint8Array(buf, dataStart, len) : null;
+    }
+    off = dataStart + size + (size % 2);
+  }
+  return new Uint8Array(buf, 44);
+}
+
+// Склеивает массив WAV-буферов (16 кГц, 16-бит моно) в один файл с паузой тишины между ними.
+export function concatWavBuffers(buffers, gapSec = 0.6, sampleRate = TARGET_RATE) {
+  const parts = [];
+  for (const b of buffers || []) {
+    const pcm = extractWavPcm(b);
+    if (pcm && pcm.byteLength > 0) parts.push(pcm);
+  }
+  if (parts.length === 0) return null;
+
+  const gapSamples = Math.max(0, Math.round(gapSec * sampleRate));
+  const gapBytes = gapSamples * 2;
+  let dataBytes = 0;
+  for (let i = 0; i < parts.length; i++) {
+    dataBytes += parts[i].byteLength;
+    if (i > 0) dataBytes += gapBytes;
+  }
+
+  const out = new ArrayBuffer(44 + dataBytes);
+  const v = new DataView(out);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF');
+  v.setUint32(4, 36 + dataBytes, true);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  str(36, 'data');
+  v.setUint32(40, dataBytes, true);
+
+  const dst = new Uint8Array(out, 44);
+  let pos = 0;
+  for (let i = 0; i < parts.length; i++) {
+    if (i > 0) pos += gapBytes; // уже заполнено нулями
+    dst.set(parts[i], pos);
+    pos += parts[i].byteLength;
+  }
+  return out;
+}

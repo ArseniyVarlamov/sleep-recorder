@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   maxClipSec: 60,        // 30 | 60 | 120
   retainDays: 14,        // 0 (выкл) | 7 | 14 | 30
   checklistDismissed: false,
+  kiraMode: false,
 });
 
 const VALID_SENSITIVITY = new Set(['low', 'medium', 'high']);
@@ -21,6 +22,7 @@ export function sanitizeSettings(raw) {
   if (VALID_MAX_CLIP.has(Number(raw.maxClipSec))) s.maxClipSec = Number(raw.maxClipSec);
   if (VALID_RETAIN_DAYS.has(Number(raw.retainDays))) s.retainDays = Number(raw.retainDays);
   if (typeof raw.checklistDismissed === 'boolean') s.checklistDismissed = raw.checklistDismissed;
+  if (typeof raw.kiraMode === 'boolean') s.kiraMode = raw.kiraMode;
   return s;
 }
 

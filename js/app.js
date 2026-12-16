@@ -1,11 +1,14 @@
 // Главный контроллер интерфейса.
 
+import { concatWavBuffers } from './dsp.js';
 import {
   listSessions,
   getSession,
   putSession,
   listClips,
+  getClipRecord,
   getClipBlob,
+  updateClipTag,
   deleteClip,
   deleteSession,
   requestPersistentStorage,
@@ -48,6 +51,8 @@ const MONTHS_GEN_RU = [
   'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
 ];
 
+const CLIP_TAGS = ['разговор', 'сопение', 'балкон', 'секретно'];
+
 const $ = (id) => document.getElementById(id);
 
 const els = {
@@ -62,6 +67,7 @@ const els = {
   tabNightsBadge: $('tab-nights-badge'),
   mainContent: $('main-content'),
 
+  homeTitle: $('home-title'),
   homeClock: $('home-clock'),
   homeDate: $('home-date'),
   btnStartRecord: $('btn-start-record'),
@@ -87,6 +93,7 @@ const els = {
   detailInterruptionList: $('detail-interruption-list'),
   nightChart: $('night-chart'),
   detailClipsTitle: $('detail-clips-title'),
+  btnExportPodcast: $('btn-export-podcast'),
   clipsList: $('clips-list'),
   clipsEmpty: $('clips-empty'),
 
@@ -98,8 +105,10 @@ const els = {
   settingsMicFill: $('settings-mic-fill'),
   settingsMicHint: $('settings-mic-hint'),
   settingsStorageLine: $('settings-storage-line'),
+  btnKiraEaster: $('btn-kira-easter'),
 
   nightOverlay: $('night-overlay'),
+  nightGreeting: $('night-greeting'),
   nightWakelock: $('night-wakelock'),
   btnNightDim: $('btn-night-dim'),
   nightClock: $('night-clock'),
@@ -111,6 +120,10 @@ const els = {
   btnHoldStop: $('btn-hold-stop'),
   holdStopFill: $('hold-stop-fill'),
   holdStopLabel: $('hold-stop-label'),
+
+  kiraModal: $('kira-modal'),
+  btnToggleKiraMode: $('btn-toggle-kira-mode'),
+  btnKiraClose: $('btn-kira-close'),
 
   confirmModal: $('confirm-modal'),
   confirmTitle: $('confirm-title'),
@@ -132,6 +145,7 @@ const state = {
   recording: false,
   recordingStartedAt: 0,
   clockTimer: null,
+  greetingTimers: [],
   extraDim: false,
   playingClipId: null,
   activeObjectUrl: null,
@@ -140,6 +154,9 @@ const state = {
   toastTimer: null,
   confirmResolve: null,
   importing: false,
+  exportingPodcast: false,
+  clockTapCount: 0,
+  clockTapTimer: null,
 };
 
 function formatClipCountText(count) {
@@ -298,6 +315,9 @@ async function openNightDetail(sessionId) {
   for (const [key, node] of Object.entries(els.views)) {
     node.classList.toggle('active', key === 'detail');
   }
+  for (const btn of els.tabButtons) {
+    btn.classList.toggle('active', btn.dataset.tab === 'nights');
+  }
   els.tabbar.hidden = false;
   els.mainContent.scrollTop = 0;
 
@@ -315,6 +335,44 @@ function applySettingsUi() {
     });
   });
   els.sensitivityHint.textContent = SENSITIVITY_HINTS[state.settings.sensitivity] || '';
+  applyKiraModeUi();
+}
+
+function applyKiraModeUi() {
+  const on = Boolean(state.settings.kiraMode);
+  els.homeTitle.textContent = on ? 'Файлы Киры' : 'Сонный диктофон';
+  els.btnToggleKiraMode.textContent = on
+    ? 'Вернуть Сонный диктофон'
+    : 'Включить режим Файлы Киры';
+}
+
+function openKiraModal() {
+  applyKiraModeUi();
+  els.kiraModal.hidden = false;
+}
+
+function closeKiraModal() {
+  els.kiraModal.hidden = true;
+}
+
+function clearGreetingTimers() {
+  for (const id of state.greetingTimers) clearTimeout(id);
+  state.greetingTimers = [];
+  els.nightGreeting.hidden = true;
+  els.nightGreeting.classList.remove('fading');
+}
+
+function showNightGreeting() {
+  clearGreetingTimers();
+  els.nightGreeting.hidden = false;
+  els.nightGreeting.classList.remove('fading');
+  state.greetingTimers.push(setTimeout(() => {
+    els.nightGreeting.classList.add('fading');
+  }, 1800));
+  state.greetingTimers.push(setTimeout(() => {
+    els.nightGreeting.hidden = true;
+    els.nightGreeting.classList.remove('fading');
+  }, 2500));
 }
 
 async function runAutoPrune(excludeId = null) {
@@ -453,6 +511,7 @@ async function startNightRecording() {
 
     updateClocks();
     els.nightOverlay.hidden = false;
+    showNightGreeting();
   } catch (err) {
     showToast(explainMicError(err), 4200);
   } finally {
@@ -463,6 +522,7 @@ async function startNightRecording() {
 async function stopNightRecording() {
   if (!state.recording) return;
   state.recording = false;
+  clearGreetingTimers();
 
   els.holdStopLabel.textContent = 'Сохраняю';
   const finished = await recorder.stop();
@@ -472,7 +532,17 @@ async function stopNightRecording() {
 
   if (finished) {
     await openNightDetail(finished.id);
-    if (finished.clipCount > 0) {
+    const durSec = Math.max(0, ((finished.endedAt || Date.now()) - finished.startedAt) / 1000);
+    const hour = new Date().getHours();
+    const countPart = finished.clipCount > 0
+      ? formatClipCountText(finished.clipCount)
+      : 'ночь прошла тихо';
+
+    if (durSec >= 7200 && hour >= 13 && hour < 18) {
+      showToast(`Вот теперь реально доброе. ${countPart}`, 4200);
+    } else if (durSec >= 7200 && hour >= 5 && hour < 13) {
+      showToast(`Доброе утро, Кира. ${countPart}`, 4200);
+    } else if (finished.clipCount > 0) {
       showToast(`Сохранено ${formatClipCountText(finished.clipCount)}`);
     } else {
       showToast('Запись сохранена, громких звуков не было');
@@ -647,6 +717,7 @@ function renderNightDetail() {
   els.detailClipsTitle.textContent = clips.length > 0
     ? `Отрывки (${clips.length})`
     : 'Отрывки';
+  els.btnExportPodcast.hidden = clips.length < 2;
 
   if (clips.length === 0) {
     els.clipsList.replaceChildren();
@@ -681,12 +752,23 @@ function renderNightDetail() {
     timeEl.className = 'clip-time';
     timeEl.textContent = formatTimeWithSec(clip.startedAt);
 
+    const metaLine = document.createElement('div');
+    metaLine.className = 'clip-meta-line';
+
     const durEl = document.createElement('span');
     durEl.className = 'clip-dur';
     durEl.textContent = formatClipDuration(clip.duration);
 
+    const tagBtn = document.createElement('button');
+    tagBtn.type = 'button';
+    tagBtn.className = `clip-tag-btn${clip.tag ? ' has-tag' : ''}`;
+    tagBtn.textContent = clip.tag || '+ тег';
+
+    metaLine.appendChild(durEl);
+    metaLine.appendChild(tagBtn);
+
     info.appendChild(timeEl);
-    info.appendChild(durEl);
+    info.appendChild(metaLine);
 
     const actions = document.createElement('div');
     actions.className = 'clip-actions';
@@ -711,6 +793,37 @@ function renderNightDetail() {
     row.appendChild(playBtn);
     row.appendChild(info);
     row.appendChild(actions);
+
+    const tagPicker = document.createElement('div');
+    tagPicker.className = 'clip-tag-picker';
+    tagPicker.hidden = true;
+
+    for (const tagName of CLIP_TAGS) {
+      const choice = document.createElement('button');
+      choice.type = 'button';
+      choice.className = `tag-choice${clip.tag === tagName ? ' active' : ''}`;
+      choice.textContent = tagName;
+      choice.addEventListener('click', async () => {
+        const nextTag = clip.tag === tagName ? null : tagName;
+        clip.tag = nextTag;
+        tagBtn.textContent = nextTag || '+ тег';
+        tagBtn.classList.toggle('has-tag', Boolean(nextTag));
+        tagPicker.querySelectorAll('.tag-choice').forEach((b) => {
+          b.classList.toggle('active', b.textContent === nextTag);
+        });
+        tagPicker.hidden = true;
+        try {
+          await updateClipTag(clip.id, nextTag);
+        } catch {
+          showToast('Не удалось сохранить тег');
+        }
+      });
+      tagPicker.appendChild(choice);
+    }
+
+    tagBtn.addEventListener('click', () => {
+      tagPicker.hidden = !tagPicker.hidden;
+    });
 
     const progWrap = document.createElement('div');
     progWrap.className = 'clip-progress-wrap';
@@ -742,6 +855,7 @@ function renderNightDetail() {
     progWrap.appendChild(progTime);
 
     wrap.appendChild(row);
+    wrap.appendChild(tagPicker);
     wrap.appendChild(progWrap);
     frag.appendChild(wrap);
   }
@@ -891,6 +1005,62 @@ async function shareClip(clip) {
   }
 }
 
+async function exportNightPodcast() {
+  if (state.exportingPodcast || !state.openSession || state.openClips.length < 2) return;
+  state.exportingPodcast = true;
+  els.btnExportPodcast.disabled = true;
+  els.btnExportPodcast.textContent = 'Склеиваю...';
+
+  try {
+    const buffers = [];
+    for (const c of state.openClips) {
+      const rec = await getClipRecord(c.id);
+      if (!rec || !rec.data) continue;
+      if (rec.data instanceof Blob) {
+        buffers.push(await rec.data.arrayBuffer());
+      } else {
+        buffers.push(rec.data);
+      }
+    }
+    const merged = concatWavBuffers(buffers, 0.6);
+    if (!merged) {
+      showToast('Не удалось собрать подкаст');
+      return;
+    }
+
+    const d = new Date(state.openSession.startedAt || Date.now());
+    const dateTag = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const name = `night-podcast-${dateTag}.wav`;
+    const blob = new Blob([merged], { type: 'audio/wav' });
+    const file = new File([blob], name, { type: 'audio/wav' });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Ночной подкаст' });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast('Подкаст сохранён');
+  } catch {
+    showToast('Не удалось собрать подкаст');
+  } finally {
+    state.exportingPodcast = false;
+    els.btnExportPodcast.disabled = false;
+    els.btnExportPodcast.textContent = 'Собрать подкаст';
+  }
+}
+
 async function handleDeleteClip(clip) {
   if (state.playingClipId === clip.id) stopPlayback();
   try {
@@ -1000,6 +1170,30 @@ function bindEvents() {
 
   els.btnDetailBack.addEventListener('click', () => switchTab('nights'));
   els.btnDeleteNight.addEventListener('click', () => handleDeleteNight());
+  els.btnExportPodcast.addEventListener('click', () => exportNightPodcast());
+
+  // Пасхалка: тап по «Файлы Киры» в настройках или 5 быстрых тапов по часам.
+  els.btnKiraEaster.addEventListener('click', () => openKiraModal());
+  els.homeClock.addEventListener('click', () => {
+    state.clockTapCount += 1;
+    clearTimeout(state.clockTapTimer);
+    if (state.clockTapCount >= 5) {
+      state.clockTapCount = 0;
+      openKiraModal();
+      return;
+    }
+    state.clockTapTimer = setTimeout(() => { state.clockTapCount = 0; }, 2200);
+  });
+
+  els.btnToggleKiraMode.addEventListener('click', () => {
+    state.settings = saveSettings({ kiraMode: !state.settings.kiraMode });
+    applyKiraModeUi();
+    showToast(state.settings.kiraMode ? 'Режим Файлы Киры включён' : 'Обычный режим');
+  });
+  els.btnKiraClose.addEventListener('click', () => closeKiraModal());
+  els.kiraModal.addEventListener('click', (e) => {
+    if (e.target === els.kiraModal) closeKiraModal();
+  });
 
   els.btnImportFile.addEventListener('click', () => {
     if (!state.importing) els.importFileInput.click();

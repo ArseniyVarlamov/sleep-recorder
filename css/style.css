@@ -536,6 +536,34 @@ p {
   height: 128px;
 }
 
+.clips-header-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.podcast-btn {
+  padding: 5px 11px;
+  margin-bottom: 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.12s ease, opacity 0.12s ease;
+}
+
+.podcast-btn:active {
+  background: var(--surface-pressed);
+}
+
+.podcast-btn:disabled {
+  opacity: 0.45;
+}
+
 /* Список отрывков */
 .clips-list {
   margin-bottom: 16px;
@@ -604,12 +632,62 @@ p {
   display: block;
 }
 
+.clip-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
 .clip-dur {
   font-size: 13px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  display: block;
-  margin-top: 1px;
+}
+
+.clip-tag-btn {
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--text-tertiary);
+  background: rgba(255, 255, 255, 0.05);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.clip-tag-btn:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.clip-tag-btn.has-tag {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.clip-tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 52px;
+}
+
+.tag-choice {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  font-size: 13px;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.tag-choice.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tag-choice:active {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .clip-actions {
@@ -778,11 +856,17 @@ p {
 }
 
 .settings-signoff {
-  padding: 18px 14px 8px;
+  display: block;
+  width: 100%;
+  padding: 18px 14px 10px;
   text-align: center;
   font-size: 12px;
   color: var(--text-tertiary);
   opacity: 0.65;
+}
+
+.settings-signoff:active {
+  opacity: 1;
 }
 
 /* Нижняя панель */
@@ -851,6 +935,29 @@ p {
 
 .night-overlay.extra-dim {
   color: rgba(255, 255, 255, 0.15);
+}
+
+.night-greeting {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: rgba(244, 244, 246, 0.85);
+  opacity: 1;
+  transition: opacity 0.65s ease;
+}
+
+.night-greeting.fading {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .night-top-bar {
@@ -1047,6 +1154,34 @@ p {
 .modal-btn-danger {
   background: var(--red);
   color: #ffffff;
+}
+
+.modal-btn-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kira-sheet {
+  text-align: center;
+  padding: 22px 20px 18px;
+}
+
+.capy-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.kira-note {
+  max-width: 300px;
+  margin: 0 auto 18px;
+  line-height: 1.45;
+}
+
+.kira-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 /* Тост */

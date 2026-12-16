@@ -8,6 +8,7 @@ import {
   ClipEngine,
   encodeWav,
   decodeWavInfo,
+  concatWavBuffers,
   normalize,
   frameDb,
   loudnessDots,
@@ -387,4 +388,26 @@ test('summarizeStorage, sanitizeSettings, and Russian formatting helpers work re
   assert.equal(formatDuration(7 * 3600 + 25 * 60), '7 ч 25 мин');
 
   assert.match(clipFilename(new Date(2026, 11, 16, 2, 14, 5).getTime()), /^son-2026-12-16-02-14-05\.wav$/);
+});
+
+test('concatWavBuffers merges clips with silence gap into valid WAV', () => {
+  const a = encodeWav(makeSine(440, TARGET_RATE, 0.5, 0.3), TARGET_RATE);
+  const b = encodeWav(makeSine(880, TARGET_RATE, 0.25, 0.4), TARGET_RATE);
+  const merged = concatWavBuffers([a, b], 0.5, TARGET_RATE);
+  assert.ok(merged instanceof ArrayBuffer);
+
+  const info = decodeWavInfo(merged);
+  assert.equal(info.sampleRate, TARGET_RATE);
+  assert.equal(info.channels, 1);
+  assert.equal(info.bits, 16);
+  // 0.5s + 0.5s gap + 0.25s = 1.25s => 20000 samples => 40000 bytes
+  assert.equal(info.dataBytes, Math.round(1.25 * TARGET_RATE) * 2);
+
+  // Check silence gap is zeroed
+  const pcm = new Int16Array(merged, 44);
+  const gapStart = Math.round(0.5 * TARGET_RATE);
+  const gapEnd = gapStart + Math.round(0.5 * TARGET_RATE);
+  for (let i = gapStart; i < gapEnd; i++) {
+    assert.equal(pcm[i], 0);
+  }
 });

@@ -120,6 +120,25 @@ export async function getClipBlob(id) {
   return new Blob([rec.data], { type });
 }
 
+export async function updateClipTag(id, tag) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('clips', 'readwrite');
+    const store = tx.objectStore('clips');
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      const meta = getReq.result;
+      if (meta) {
+        meta.tag = tag || null;
+        store.put(meta);
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('transaction aborted'));
+  });
+}
+
 export async function deleteClip(id, sessionId) {
   const db = await open();
   return new Promise((resolve, reject) => {
