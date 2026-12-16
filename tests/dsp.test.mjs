@@ -25,6 +25,7 @@ import {
   formatDuration,
   clipFilename,
 } from '../js/settings.js';
+import { openM4aTrack, readSampleSlice, buildMiniM4a } from '../js/m4a-slicer.js';
 
 function makeSine(freq, sr, sec, amp = 0.5, phase = 0) {
   const n = Math.round(sr * sec);
@@ -410,4 +411,42 @@ test('concatWavBuffers merges clips with silence gap into valid WAV', () => {
   for (let i = gapStart; i < gapEnd; i++) {
     assert.equal(pcm[i], 0);
   }
+});
+
+test('m4a-slicer round-trips synthetic mini-M4A and preserves sample offsets & deltas', async () => {
+  const fakeFtyp = new Uint8Array([
+    0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, // size=20, 'ftyp'
+    0x4d, 0x34, 0x41, 0x20, 0, 0, 0, 0,  // 'M4A ', minor=0
+    0x4d, 0x34, 0x41, 0x20,              // compatible 'M4A '
+  ]);
+  const fakeStsd = new Uint8Array(24);
+  new DataView(fakeStsd.buffer).setUint32(0, 24, false);
+  fakeStsd.set([0x73, 0x74, 0x73, 0x64], 4); // 'stsd'
+
+  const sampleCount = 12;
+  const sampleSizes = new Uint32Array(sampleCount).fill(32);
+  const sampleDeltas = new Uint32Array(sampleCount).fill(1024);
+  const payload = new Uint8Array(sampleCount * 32);
+  for (let i = 0; i < payload.length; i++) payload[i] = i & 0xff;
+
+  const syntheticTrack = {
+    ftypBytes: fakeFtyp,
+    stsdBox: fakeStsd,
+    timescale: 48000,
+    sampleCount,
+    sampleSizes,
+    sampleDeltas,
+  };
+  const { buffer } = buildMiniM4a(syntheticTrack, 0, sampleCount, payload);
+  const blob = new Blob([buffer]);
+
+  const parsed = await openM4aTrack(blob);
+  assert.ok(parsed);
+  assert.equal(parsed.timescale, 48000);
+  assert.equal(parsed.sampleCount, sampleCount);
+  assert.ok(Math.abs(parsed.durationSec - (sampleCount * 1024) / 48000) < 1e-6);
+
+  const sub = await readSampleSlice(blob, parsed, 4, 5);
+  assert.equal(sub.byteLength, 5 * 32);
+  assert.deepEqual(sub, payload.subarray(4 * 32, 9 * 32));
 });

@@ -1,5 +1,7 @@
-// Безопасный разбор готового аудиофайла (например, из Диктофона iPhone):
-// прогоняет файл через тот же детектор тишины и сохраняет отрывки как отдельную запись.
+// Разбор готового аудиофайла (например, 8-часовой записи из Диктофона iPhone):
+// - M4A/MP4 (Диктофон iPhone) разбирается потоково кусками по 45 сек через Blob.slice(),
+//   поэтому даже 8-10 часов аудио (200+ МБ) обрабатываются прямо на телефоне за ~20 МБ RAM.
+// - Прочие форматы (wav/mp3/ogg) декодируются целиком (с лимитом 40 МБ для защиты памяти Safari).
 
 import {
   TARGET_RATE,
@@ -10,26 +12,225 @@ import {
   encodeWav,
 } from './dsp.js';
 import { addClip, putSession } from './db.js';
+import { openM4aTrack, readSampleSlice, buildMiniM4a } from './m4a-slicer.js';
 
-export const MAX_IMPORT_BYTES = 35 * 1024 * 1024; // 35 МБ: защищает память Safari на iPhone
+export const MAX_GENERIC_IMPORT_BYTES = 40 * 1024 * 1024;
+const M4A_CHUNK_SEC = 45;
 
 function yieldToUi() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function mixToMonoSlice(audioBuf, start, end) {
+  const ch0 = audioBuf.getChannelData(0);
+  const len = Math.max(0, end - start);
+  if (audioBuf.numberOfChannels <= 1) {
+    return ch0.subarray(start, end);
+  }
+  const ch1 = audioBuf.getChannelData(1);
+  const out = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = 0.5 * (ch0[start + i] + ch1[start + i]);
+  }
+  return out;
+}
+
+async function saveImportedClip(session, clip) {
+  const normalized = normalize(clip.samples);
+  const wav = encodeWav(normalized, TARGET_RATE);
+  session.clipCount = (session.clipCount || 0) + 1;
+  session.totalBytes = (session.totalBytes || 0) + wav.byteLength;
+
+  const meta = {
+    sessionId: session.id,
+    startedAt: Math.round(clip.startWall),
+    duration: Math.round(clip.duration * 10) / 10,
+    peakDb: Math.round(clip.peakDb * 10) / 10,
+    loudDb: Math.round(clip.loudDb * 10) / 10,
+    floorDb: Math.round(clip.floorDb * 10) / 10,
+    bytes: wav.byteLength,
+    reason: clip.reason || 'quiet',
+  };
+
+  await addClip(meta, wav, {
+    ...session,
+    levels: session.levels.slice(),
+    interruptions: [],
+  });
+}
+
+async function importM4aStreaming(file, track, settings, onProgress) {
+  const durationSec = track.durationSec;
+  if (!durationSec || durationSec < 5) {
+    throw new Error('Запись слишком короткая (меньше 5 секунд)');
+  }
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) throw new Error('Браузер не умеет декодировать аудио');
+
+  const baseTime = file.lastModified && file.lastModified > 0
+    ? Math.max(0, file.lastModified - durationSec * 1000)
+    : Date.now() - durationSec * 1000;
+
+  const sensitivity = settings.sensitivity || 'medium';
+  const maxClipSec = settings.maxClipSec || 60;
+  const sensitivityDb = SENSITIVITY_DB[sensitivity] ?? SENSITIVITY_DB.medium;
+
+  const session = {
+    id: `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    startedAt: Math.round(baseTime),
+    endedAt: Math.round(baseTime + durationSec * 1000),
+    active: false,
+    clipCount: 0,
+    totalBytes: 0,
+    floorDb: null,
+    levels: [],
+    interruptions: [],
+    sensitivity,
+    maxClipSec,
+    sampleRate: track.timescale,
+    source: 'import',
+    fileName: file.name || 'Запись из Диктофона',
+  };
+
+  await putSession(session);
+
+  const pendingClips = [];
+  const calibSec = Math.min(12, Math.max(3, Math.floor(durationSec * 0.15)));
+  const engine = new ClipEngine({
+    sampleRate: TARGET_RATE,
+    calibrationSec: calibSec,
+    sensitivityDb,
+    preRollSec: 3,
+    quietEndSec: 4,
+    maxClipSec,
+    levelWindowSec: durationSec < 120 ? 10 : 30,
+    onCalibrated: (floorDb) => {
+      session.floorDb = Math.round(floorDb * 10) / 10;
+    },
+    onWindow: (win) => {
+      session.levels.push({
+        t: Math.round(win.t),
+        avgDb: Math.round(win.avgDb * 10) / 10,
+        maxDb: Math.round(win.maxDb * 10) / 10,
+      });
+    },
+    onClip: (clip) => {
+      pendingClips.push(clip);
+    },
+  });
+
+  const ctx = new AudioCtx();
+  let resampler = null;
+  const targetChunkTicks = M4A_CHUNK_SEC * track.timescale;
+
+  try {
+    let segStart = 0;
+    let ticksElapsed = 0;
+
+    while (segStart < track.sampleCount) {
+      let segEnd = segStart;
+      let segTicks = 0;
+      while (segEnd < track.sampleCount && segTicks < targetChunkTicks) {
+        segTicks += track.sampleDeltas[segEnd];
+        segEnd++;
+      }
+
+      // Берём 2 сэмпла перекрытия до начала сегмента, чтобы на стыках AAC не было щелчков.
+      const overlap = Math.min(2, segStart);
+      let overlapTicks = 0;
+      for (let i = segStart - overlap; i < segStart; i++) {
+        overlapTicks += track.sampleDeltas[i];
+      }
+
+      const sliceStartIdx = segStart - overlap;
+      const sliceCount = segEnd - sliceStartIdx;
+      const payload = await readSampleSlice(file, track, sliceStartIdx, sliceCount);
+      const { buffer: miniBuf } = buildMiniM4a(track, sliceStartIdx, sliceCount, payload);
+
+      let audioBuf;
+      try {
+        audioBuf = await ctx.decodeAudioData(miniBuf);
+      } catch {
+        throw new Error('Не удалось декодировать этот m4a файл');
+      }
+
+      const sr = audioBuf.sampleRate;
+      if (!resampler || resampler.inRate !== sr) {
+        resampler = new Resampler(sr, TARGET_RATE);
+        session.sampleRate = sr;
+      }
+
+      const skipSamples = Math.min(
+        audioBuf.length,
+        Math.round((overlapTicks / track.timescale) * sr)
+      );
+      const coreSamples = Math.round((segTicks / track.timescale) * sr);
+      const endSample = Math.min(audioBuf.length, skipSamples + coreSamples);
+
+      // Прогоняем блоками по ~1 секунде, чтобы клипы и таймстемпы совпадали точно.
+      const step = Math.max(4096, Math.round(sr));
+      for (let off = skipSamples; off < endSample; off += step) {
+        const stop = Math.min(endSample, off + step);
+        const mono = mixToMonoSlice(audioBuf, off, stop);
+        const down = resampler.process(mono);
+        const secIntoSeg = (stop - skipSamples) / sr;
+        const blockEndWall = baseTime + (ticksElapsed / track.timescale + secIntoSeg) * 1000;
+        if (down.length > 0) engine.push(down, blockEndWall);
+
+        while (pendingClips.length > 0) {
+          await saveImportedClip(session, pendingClips.shift());
+        }
+      }
+
+      ticksElapsed += segTicks;
+      segStart = segEnd;
+
+      const pct = Math.min(98, Math.max(5, Math.round((segStart / track.sampleCount) * 96)));
+      onProgress({
+        stage: 'scan',
+        pct,
+        text: `Ищу звуки... ${pct}% (найдено ${session.clipCount})`,
+      });
+      await yieldToUi();
+    }
+  } finally {
+    try { await ctx.close(); } catch {}
+  }
+
+  engine.flush('stop');
+  while (pendingClips.length > 0) {
+    await saveImportedClip(session, pendingClips.shift());
+  }
+
+  await putSession(session);
+  onProgress({ stage: 'done', pct: 100, text: 'Готово' });
+  return session;
+}
+
 export async function importAudioFile(file, settings, onProgress = () => {}) {
-  if (!file) throw new Error('Файл не выбран.');
-  if (file.size > MAX_IMPORT_BYTES) {
+  if (!file) throw new Error('Файл не выбран');
+
+  onProgress({ stage: 'read', pct: 3, text: 'Читаю заголовок файла...' });
+
+  // 1. Сначала пробуем потоковый M4A/MP4 (формат встроенного Диктофона iPhone — без лимита по размеру).
+  const m4aTrack = await openM4aTrack(file);
+  if (m4aTrack) {
+    return await importM4aStreaming(file, m4aTrack, settings, onProgress);
+  }
+
+  // 2. Прочие форматы (wav, mp3, ogg) — целиком в память с защитным лимитом.
+  if (file.size > MAX_GENERIC_IMPORT_BYTES) {
     throw new Error(
-      'Файл слишком большой (больше 35 МБ). На iPhone браузер может закрыться от нехватки памяти. Для длинной ночи лучше использовать обычную ночную запись.'
+      'Слишком большой файл в этом формате (больше 40 МБ). Записи m4a из встроенного Диктофона iPhone поддерживаются любой длины'
     );
   }
 
-  onProgress({ stage: 'read', pct: 5, text: 'Читаю файл...' });
+  onProgress({ stage: 'read', pct: 8, text: 'Читаю файл...' });
   const arrayBuf = await file.arrayBuffer();
 
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) throw new Error('Браузер не умеет декодировать аудио.');
+  if (!AudioCtx) throw new Error('Браузер не умеет декодировать аудио');
 
   onProgress({ stage: 'decode', pct: 18, text: 'Декодирую звук...' });
   const ctx = new AudioCtx();
@@ -37,7 +238,7 @@ export async function importAudioFile(file, settings, onProgress = () => {}) {
   try {
     audioBuf = await ctx.decodeAudioData(arrayBuf.slice(0));
   } catch {
-    throw new Error('Не удалось прочитать этот файл. Подойдут m4a, mp3 или wav из Диктофона.');
+    throw new Error('Не удалось прочитать файл. Подойдут m4a, mp3 или wav из Диктофона');
   } finally {
     try { await ctx.close(); } catch {}
   }
@@ -46,12 +247,8 @@ export async function importAudioFile(file, settings, onProgress = () => {}) {
   const totalSamples = audioBuf.length;
   const durationSec = audioBuf.duration;
   if (!totalSamples || durationSec < 5) {
-    throw new Error('Запись слишком короткая (меньше 5 секунд).');
+    throw new Error('Запись слишком короткая (меньше 5 секунд)');
   }
-
-  // Сводим в моно без создания лишнего массива, если дорожка уже моно.
-  const ch0 = audioBuf.getChannelData(0);
-  const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : null;
 
   const baseTime = file.lastModified && file.lastModified > 0
     ? Math.max(0, file.lastModified - durationSec * 1000)
@@ -106,33 +303,18 @@ export async function importAudioFile(file, settings, onProgress = () => {}) {
     },
   });
 
-  // Обрабатываем блоками по ~1 секунде, чтобы не подвешивать интерфейс и не дублировать всю запись в памяти.
   const chunkLen = Math.max(4096, Math.round(sr));
-  const monoChunk = ch1 ? new Float32Array(chunkLen) : null;
   let lastYield = performance.now();
 
   for (let off = 0; off < totalSamples; off += chunkLen) {
     const end = Math.min(totalSamples, off + chunkLen);
-    const len = end - off;
-    let slice;
-    if (ch1) {
-      const target = len === chunkLen ? monoChunk : monoChunk.subarray(0, len);
-      for (let i = 0; i < len; i++) {
-        target[i] = 0.5 * (ch0[off + i] + ch1[off + i]);
-      }
-      slice = target;
-    } else {
-      slice = ch0.subarray(off, end);
-    }
-
-    const down = resampler.process(slice);
+    const mono = mixToMonoSlice(audioBuf, off, end);
+    const down = resampler.process(mono);
     const blockEndWall = baseTime + (end / sr) * 1000;
     if (down.length > 0) engine.push(down, blockEndWall);
 
-    // Сохраняем найденные клипы сразу, чтобы не копить WAV в RAM.
     while (pendingClips.length > 0) {
-      const clip = pendingClips.shift();
-      await saveImportedClip(session, clip);
+      await saveImportedClip(session, pendingClips.shift());
     }
 
     if (performance.now() - lastYield > 40) {
@@ -149,30 +331,10 @@ export async function importAudioFile(file, settings, onProgress = () => {}) {
 
   engine.flush('stop');
   while (pendingClips.length > 0) {
-    const clip = pendingClips.shift();
-    await saveImportedClip(session, clip);
+    await saveImportedClip(session, pendingClips.shift());
   }
 
   await putSession(session);
   onProgress({ stage: 'done', pct: 100, text: 'Готово' });
   return session;
-}
-
-async function saveImportedClip(session, clip) {
-  normalize(clip.samples);
-  const wav = encodeWav(clip.samples, clip.sampleRate);
-  const bytes = wav.byteLength;
-  const meta = {
-    sessionId: session.id,
-    startedAt: Math.round(clip.startWall),
-    duration: Math.round(clip.duration * 10) / 10,
-    peakDb: Math.round(clip.peakDb * 10) / 10,
-    loudDb: Math.round(clip.loudDb * 10) / 10,
-    floorDb: Math.round(clip.floorDb * 10) / 10,
-    reason: clip.reason,
-    bytes,
-  };
-  session.clipCount++;
-  session.totalBytes += bytes;
-  await addClip(meta, wav, session);
 }
