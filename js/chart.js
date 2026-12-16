@@ -1,6 +1,6 @@
 // График громкости за ночь на Canvas с учётом Retina (devicePixelRatio).
 
-import { formatTime } from './settings.js';
+import { formatTime, formatTimeWithSec } from './settings.js';
 
 export function drawLoudnessChart(canvas, session, clips = []) {
   if (!canvas || !session) return;
@@ -24,22 +24,22 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   const plotW = cssW - padL - padR;
   const plotH = cssH - padT - padB;
 
-  if (levels.length < 2) {
+  const startT = session.startedAt || (levels[0] ? levels[0].t : 0);
+  const endT = Math.max(
+    session.endedAt || (levels.length ? levels[levels.length - 1].t : 0),
+    levels.length ? levels[levels.length - 1].t : 0,
+    startT + 1000
+  );
+  const spanT = endT - startT;
+
+  if (levels.length < 2 || spanT < 45_000) {
     ctx.fillStyle = 'rgba(154, 163, 186, 0.72)';
     ctx.font = '13px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Запись короткая, график появится от 1 минуты', cssW / 2, cssH / 2);
+    ctx.fillText('Запись короткая — график появится от 1 минуты', cssW / 2, cssH / 2);
     return;
   }
-
-  const startT = session.startedAt || levels[0].t;
-  const endT = Math.max(
-    session.endedAt || levels[levels.length - 1].t,
-    levels[levels.length - 1].t,
-    startT + 1000
-  );
-  const spanT = endT - startT;
 
   // Диапазон дБ: берём от фона (или минимума) до максимума с запасом.
   let minDb = session.floorDb != null ? session.floorDb - 4 : -75;
@@ -119,8 +119,12 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   grad.addColorStop(0, 'rgba(230, 184, 115, 0.26)');
   grad.addColorStop(1, 'rgba(230, 184, 115, 0.02)');
 
+  const firstX = xOf(pts[0].t);
+  const firstY = yOf(pts[0].avgDb);
   ctx.beginPath();
-  ctx.moveTo(xOf(pts[0].t), padT + plotH);
+  ctx.moveTo(padL, padT + plotH);
+  ctx.lineTo(padL, firstY);
+  if (firstX > padL + 1) ctx.lineTo(firstX, firstY);
   for (const pt of pts) ctx.lineTo(xOf(pt.t), yOf(pt.avgDb));
   ctx.lineTo(xOf(pts[pts.length - 1].t), padT + plotH);
   ctx.closePath();
@@ -129,11 +133,9 @@ export function drawLoudnessChart(canvas, session, clips = []) {
 
   // Линия средней громкости.
   ctx.beginPath();
-  pts.forEach((pt, idx) => {
-    const x = xOf(pt.t);
-    const y = yOf(pt.avgDb);
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  ctx.moveTo(padL, firstY);
+  pts.forEach((pt) => {
+    ctx.lineTo(xOf(pt.t), yOf(pt.avgDb));
   });
   ctx.strokeStyle = 'rgba(230, 184, 115, 0.85)';
   ctx.lineWidth = 1.5;
@@ -152,17 +154,18 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   }
 
   // Подписи времени по оси X.
+  const fmtTick = spanT < 180_000 ? formatTimeWithSec : formatTime;
   ctx.fillStyle = 'rgba(154, 163, 186, 0.78)';
   ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textBaseline = 'top';
   const labelY = padT + plotH + 8;
 
   ctx.textAlign = 'left';
-  ctx.fillText(formatTime(startT), padL, labelY);
+  ctx.fillText(fmtTick(startT), padL, labelY);
 
   ctx.textAlign = 'center';
-  ctx.fillText(formatTime(startT + spanT / 2), padL + plotW / 2, labelY);
+  ctx.fillText(fmtTick(startT + spanT / 2), padL + plotW / 2, labelY);
 
   ctx.textAlign = 'right';
-  ctx.fillText(formatTime(endT), padL + plotW, labelY);
+  ctx.fillText(fmtTick(endT), padL + plotW, labelY);
 }

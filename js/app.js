@@ -1131,6 +1131,29 @@ async function init() {
   await recoverUnfinishedSessions();
   await runAutoPrune();
   await refreshStorageLine();
+
+  // Локальный демо-режим по параметру ?demo=1 (работает, если рядом лежит tests/test-night-demo.wav).
+  if (new URLSearchParams(window.location.search).get('demo') === '1') {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('demo');
+      window.history.replaceState({}, '', url.toString());
+    } catch {}
+    switchTab('nights');
+    try {
+      const res = await fetch('./tests/test-night-demo.wav');
+      if (res.ok) {
+        const blob = await res.blob();
+        const demoFile = new File([blob], 'Тестовая ночь.wav', {
+          type: 'audio/wav',
+          lastModified: Date.now(),
+        });
+        await handleImportFile(demoFile);
+      }
+    } catch {
+      // Демо-файл отсутствует в продакшене — просто игнорируем
+    }
+  }
 }
 
 init();

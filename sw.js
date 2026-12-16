@@ -1,7 +1,7 @@
 // Service Worker для офлайн-работы. Все пути строго относительные,
 // чтобы приложение работало и из корня, и из подпапки GitHub Pages.
 
-const CACHE_NAME = 'sleep-recorder-v1';
+const CACHE_NAME = 'sleep-recorder-v3';
 
 const ASSETS = [
   './',
