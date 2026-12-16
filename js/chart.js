@@ -1,4 +1,4 @@
-// График громкости за ночь на Canvas с учётом Retina (devicePixelRatio).
+// График шума за ночь на Canvas с учётом Retina (devicePixelRatio).
 
 import { formatTime, formatTimeWithSec } from './settings.js';
 
@@ -7,7 +7,7 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const rect = canvas.getBoundingClientRect();
   const cssW = Math.max(240, Math.round(rect.width || 320));
-  const cssH = Math.max(110, Math.round(rect.height || 136));
+  const cssH = Math.max(110, Math.round(rect.height || 128));
 
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
@@ -17,10 +17,10 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   ctx.clearRect(0, 0, cssW, cssH);
 
   const levels = Array.isArray(session.levels) ? session.levels : [];
-  const padL = 10;
-  const padR = 10;
-  const padT = 14;
-  const padB = 26;
+  const padL = 6;
+  const padR = 6;
+  const padT = 12;
+  const padB = 24;
   const plotW = cssW - padL - padR;
   const plotH = cssH - padT - padB;
 
@@ -33,15 +33,14 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   const spanT = endT - startT;
 
   if (levels.length < 2 || spanT < 45_000) {
-    ctx.fillStyle = 'rgba(154, 163, 186, 0.72)';
+    ctx.fillStyle = 'rgba(142, 142, 147, 0.8)';
     ctx.font = '13px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Запись короткая — график появится от 1 минуты', cssW / 2, cssH / 2);
+    ctx.fillText('Запись короче минуты, график появится на длинной записи', cssW / 2, cssH / 2);
     return;
   }
 
-  // Диапазон дБ: берём от фона (или минимума) до максимума с запасом.
   let minDb = session.floorDb != null ? session.floorDb - 4 : -75;
   let maxDb = -15;
   for (const pt of levels) {
@@ -57,7 +56,7 @@ export function drawLoudnessChart(canvas, session, clips = []) {
     return padT + (1 - norm) * plotH;
   };
 
-  // Мягкие горизонтальные линии сетки.
+  // Горизонтальные линии сетки.
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
   ctx.lineWidth = 1;
   for (let i = 0; i <= 2; i++) {
@@ -68,20 +67,7 @@ export function drawLoudnessChart(canvas, session, clips = []) {
     ctx.stroke();
   }
 
-  // Линия фона комнаты, если откалиброван.
-  if (typeof session.floorDb === 'number') {
-    const fy = yOf(session.floorDb);
-    ctx.save();
-    ctx.setLineDash([3, 4]);
-    ctx.strokeStyle = 'rgba(154, 163, 186, 0.25)';
-    ctx.beginPath();
-    ctx.moveTo(padL, fy);
-    ctx.lineTo(padL + plotW, fy);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Прореживаем точки, если ночь длинная, сохраняя пики в каждом пиксельном столбце.
+  // Прореживаем точки, если ночь длинная, сохраняя пики.
   const maxCols = Math.max(40, Math.floor(plotW / 2));
   let pts = levels;
   if (levels.length > maxCols) {
@@ -92,32 +78,20 @@ export function drawLoudnessChart(canvas, session, clips = []) {
       const to = Math.min(levels.length, Math.floor((i + 1) * step));
       let avgSum = 0;
       let peak = -200;
-      let tMid = levels[from].t;
       const count = Math.max(1, to - from);
       for (let j = from; j < to; j++) {
         avgSum += levels[j].avgDb;
         if (levels[j].maxDb > peak) peak = levels[j].maxDb;
       }
-      tMid = levels[Math.floor((from + to - 1) / 2)].t;
+      const tMid = levels[Math.floor((from + to - 1) / 2)].t;
       pts.push({ t: tMid, avgDb: avgSum / count, maxDb: peak });
     }
   }
 
-  // Пики громкости — тонкие вертикальные штрихи.
-  ctx.strokeStyle = 'rgba(230, 184, 115, 0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  for (const pt of pts) {
-    const x = xOf(pt.t);
-    ctx.moveTo(x, yOf(pt.avgDb));
-    ctx.lineTo(x, yOf(pt.maxDb));
-  }
-  ctx.stroke();
-
-  // Заливка среднего фона.
+  // Заливка под линией.
   const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
-  grad.addColorStop(0, 'rgba(230, 184, 115, 0.26)');
-  grad.addColorStop(1, 'rgba(230, 184, 115, 0.02)');
+  grad.addColorStop(0, 'rgba(125, 122, 255, 0.28)');
+  grad.addColorStop(1, 'rgba(125, 122, 255, 0.01)');
 
   const firstX = xOf(pts[0].t);
   const firstY = yOf(pts[0].avgDb);
@@ -131,34 +105,35 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Линия средней громкости.
+  // Линия уровня.
   ctx.beginPath();
   ctx.moveTo(padL, firstY);
-  pts.forEach((pt) => {
+  for (const pt of pts) {
     ctx.lineTo(xOf(pt.t), yOf(pt.avgDb));
-  });
-  ctx.strokeStyle = 'rgba(230, 184, 115, 0.85)';
-  ctx.lineWidth = 1.5;
+  }
+  ctx.strokeStyle = 'rgba(125, 122, 255, 0.9)';
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
   ctx.stroke();
 
-  // Отметки пойманных отрывков вверху.
+  // Отметки пойманных отрывков.
   if (clips.length > 0) {
-    ctx.fillStyle = '#f2c785';
+    ctx.fillStyle = '#ff453a';
     for (const c of clips) {
       const x = xOf(c.startedAt);
       const y = yOf(c.peakDb != null ? c.peakDb : maxDb);
       ctx.beginPath();
-      ctx.arc(x, Math.max(padT + 3, Math.min(padT + plotH - 3, y)), 2.8, 0, Math.PI * 2);
+      ctx.arc(x, Math.max(padT + 3, Math.min(padT + plotH - 3, y)), 3, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   // Подписи времени по оси X.
   const fmtTick = spanT < 180_000 ? formatTimeWithSec : formatTime;
-  ctx.fillStyle = 'rgba(154, 163, 186, 0.78)';
+  ctx.fillStyle = 'rgba(142, 142, 147, 0.85)';
   ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textBaseline = 'top';
-  const labelY = padT + plotH + 8;
+  const labelY = padT + plotH + 7;
 
   ctx.textAlign = 'left';
   ctx.fillText(fmtTick(startT), padL, labelY);

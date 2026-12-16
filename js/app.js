@@ -1,6 +1,5 @@
-// Главный контроллер интерфейса «Сонный диктофон».
+// Главный контроллер интерфейса.
 
-import { loudnessDots } from './dsp.js';
 import {
   listSessions,
   getSession,
@@ -29,16 +28,25 @@ import { NightRecorder, MicTester, explainMicError } from './recorder.js';
 import { importAudioFile } from './importer.js';
 import { drawLoudnessChart } from './chart.js';
 
-// Минимальный тихий WAV (1 сэмпл), чтобы синхронно разблокировать <audio>
-// в обработчике касания на iOS Safari до чтения Blob из IndexedDB.
+// Тихий WAV (1 сэмпл), чтобы разблокировать <audio> синхронно в касании на iOS Safari.
 const SILENT_WAV =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 const SENSITIVITY_HINTS = {
-  low: 'Подойдёт для шумной комнаты (вентилятор, улица). Ловит громкий храп и отчётливые фразы.',
-  medium: 'Хороший баланс для обычной спальни. Ловит разговоры, храп и сопение.',
-  high: 'Максимум чуткости для тихой комнаты. Ловит тихий шёпот, но может записать шорох одеяла.',
+  low: 'Для шумной комнаты, ловит громкие звуки и речь',
+  medium: 'Обычная спальня, ловит разговоры, храп и сопение',
+  high: 'Тихая комната, ловит шёпот и шорох',
 };
+
+const WEEKDAYS_RU = [
+  'воскресенье', 'понедельник', 'вторник', 'среда',
+  'четверг', 'пятница', 'суббота',
+];
+
+const MONTHS_GEN_RU = [
+  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,17 +62,9 @@ const els = {
   tabNightsBadge: $('tab-nights-badge'),
   mainContent: $('main-content'),
 
-  checklistCard: $('checklist-card'),
-  checklistRestore: $('checklist-restore'),
-  btnDismissChecklist: $('btn-dismiss-checklist'),
-  btnShowChecklist: $('btn-show-checklist'),
+  homeClock: $('home-clock'),
+  homeDate: $('home-date'),
   btnStartRecord: $('btn-start-record'),
-  btnQuickMicTest: $('btn-quick-mic-test'),
-  homeMicPanel: $('home-mic-panel'),
-  homeMicLabel: $('home-mic-label'),
-  homeMicSec: $('home-mic-sec'),
-  homeMicFill: $('home-mic-fill'),
-  homeMicHint: $('home-mic-hint'),
   installTip: $('install-tip'),
 
   storageSummary: $('storage-summary'),
@@ -138,9 +138,17 @@ const state = {
   importing: false,
 };
 
+function formatClipCountText(count) {
+  return `${count} ${pluralRu(count, 'отрывок', 'отрывка', 'отрывков')}`;
+}
+
+function cleanFileTitle(name) {
+  return String(name || 'Запись из файла').replace(/\.(wav|m4a|mp3|aac|ogg|mp4|webm)$/i, '');
+}
+
 const recorder = new NightRecorder({
   onCalibrated: () => {
-    els.nightStatus.textContent = 'Слушаю...';
+    els.nightStatus.textContent = 'Тихо';
     els.nightDot.classList.remove('recording');
   },
   onLevel: ({ db, floor, state: engState }) => {
@@ -148,13 +156,13 @@ const recorder = new NightRecorder({
     if (engState === 'calibrating') {
       const elapsed = (Date.now() - state.recordingStartedAt) / 1000;
       const left = Math.max(1, Math.ceil(15 - elapsed));
-      els.nightStatus.textContent = `Калибрую тишину... ${left} с`;
+      els.nightStatus.textContent = `Настройка фона, ${left} с`;
       els.nightDot.classList.remove('recording');
     } else if (engState === 'event') {
-      els.nightStatus.textContent = 'Записываю отрывок';
+      els.nightStatus.textContent = 'Идёт звук';
       els.nightDot.classList.add('recording');
     } else {
-      els.nightStatus.textContent = 'Слушаю...';
+      els.nightStatus.textContent = 'Тихо';
       els.nightDot.classList.remove('recording');
     }
     const base = floor != null ? floor - 6 : -72;
@@ -162,53 +170,45 @@ const recorder = new NightRecorder({
     els.nightLevelBar.style.width = `${pct.toFixed(0)}%`;
   },
   onClipSaved: (count) => {
-    els.nightStats.textContent = `Отрывков: ${count}`;
+    els.nightStats.textContent = formatClipCountText(count);
   },
   onWakeLock: (status) => {
     if (status === 'active') {
       els.nightWakelock.textContent = 'Экран не гаснет';
     } else if (status === 'unsupported') {
-      els.nightWakelock.textContent = 'Проверь автоблокировку iPhone';
-    } else if (status === 'failed') {
-      els.nightWakelock.textContent = 'Автоблокировка может погасить экран';
+      els.nightWakelock.textContent = 'Проверь автоблокировку';
     } else {
       els.nightWakelock.textContent = 'Экран может погаснуть';
     }
   },
   onInterruption: (entry) => {
     if (entry.kind === 'interrupted' || entry.kind === 'hidden' || entry.kind === 'suspended') {
-      els.nightWarning.textContent = 'Была пауза. Оставь экран открытым, запись продолжится.';
+      els.nightWarning.textContent = 'Была пауза, оставь экран открытым';
       els.nightWarning.hidden = false;
     } else if (entry.kind === 'resumed' || entry.kind === 'visible') {
       els.nightWarning.hidden = true;
     }
   },
   onMicLost: () => {
-    els.nightWarning.textContent = 'Микрофон отключился системой. Останови запись и запусти её снова.';
+    els.nightWarning.textContent = 'Микрофон отключился. Останови и запусти снова';
     els.nightWarning.hidden = false;
-    els.nightStatus.textContent = 'Микрофон на паузе';
+    els.nightStatus.textContent = 'Пауза';
     els.nightDot.classList.remove('recording');
   },
   onError: (msg) => showToast(msg),
 });
 
 const micTester = new MicTester();
-let activeMicTarget = null;
 
 // --- Утилиты UI ---
 
-function showToast(msg, ms = 3200) {
+function showToast(msg, ms = 3000) {
   els.toast.textContent = msg;
   els.toast.hidden = false;
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => {
     els.toast.hidden = true;
   }, ms);
-}
-
-function setThemeColor(hex) {
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', hex);
 }
 
 function showConfirm({ title, body, okText = 'Удалить' }) {
@@ -237,6 +237,14 @@ function isIosSafariNotStandalone() {
   return isIos && !standalone;
 }
 
+function updateClocks() {
+  const now = new Date();
+  const timeStr = formatTime(now.getTime());
+  els.homeClock.textContent = timeStr;
+  els.nightClock.textContent = timeStr;
+  els.homeDate.textContent = `${WEEKDAYS_RU[now.getDay()]}, ${now.getDate()} ${MONTHS_GEN_RU[now.getMonth()]}`;
+}
+
 // --- Навигация ---
 
 function switchTab(tab) {
@@ -263,7 +271,7 @@ async function openNightDetail(sessionId) {
   stopMicTest();
   const session = await getSession(sessionId);
   if (!session) {
-    showToast('Запись не найдена.');
+    showToast('Запись не найдена');
     switchTab('nights');
     return;
   }
@@ -281,13 +289,7 @@ async function openNightDetail(sessionId) {
   renderNightDetail();
 }
 
-// --- Настройки и чеклист ---
-
-function applyChecklistUi() {
-  const dismissed = Boolean(state.settings.checklistDismissed);
-  els.checklistCard.hidden = dismissed;
-  els.checklistRestore.hidden = !dismissed;
-}
+// --- Настройки ---
 
 function applySettingsUi() {
   document.querySelectorAll('.segmented').forEach((group) => {
@@ -327,7 +329,7 @@ async function recoverUnfinishedSessions() {
         s.interruptions.push({
           t: s.endedAt,
           kind: 'killed',
-          text: 'Приложение закрылось ночью, пойманные отрывки сохранились',
+          text: 'Приложение закрылось ночью, отрывки сохранились',
         });
         await putSession(s);
       }
@@ -340,10 +342,10 @@ async function recoverUnfinishedSessions() {
 async function refreshStorageLine() {
   try {
     const sessions = await listSessions();
-    const { bytes, clips, nights } = summarizeStorage(sessions);
+    const { bytes, nights } = summarizeStorage(sessions);
     els.settingsStorageLine.textContent = nights
-      ? `Занято примерно ${formatBytes(bytes)}: ${nights} ${pluralRu(nights, 'ночь', 'ночи', 'ночей')}, ${clips} ${pluralRu(clips, 'отрывок', 'отрывка', 'отрывков')}.`
-      : 'Память свободна, записей пока нет.';
+      ? `Записи хранятся только на этом телефоне и никуда не отправляются. Занято ${formatBytes(bytes)}`
+      : 'Записи хранятся только на этом телефоне и никуда не отправляются';
     if (nights > 0) {
       els.tabNightsBadge.textContent = nights > 99 ? '99+' : String(nights);
       els.tabNightsBadge.hidden = false;
@@ -355,41 +357,26 @@ async function refreshStorageLine() {
   }
 }
 
-// --- Проверка микрофона (5 сек) ---
+// --- Проверка микрофона (5 сек, в Настройках) ---
 
 function stopMicTest() {
   micTester.stop();
-  if (activeMicTarget === 'home') {
-    els.homeMicPanel.hidden = true;
-    els.btnQuickMicTest.textContent = 'Проверить микрофон (5 сек)';
-  } else if (activeMicTarget === 'settings') {
-    els.settingsMicPanel.hidden = true;
-    els.btnSettingsMicTest.textContent = 'Проверить сейчас';
-  }
-  activeMicTarget = null;
+  els.settingsMicPanel.hidden = true;
+  els.btnSettingsMicTest.textContent = 'Проверить микрофон';
 }
 
-async function toggleMicTest(target) {
-  if (micTester.running && activeMicTarget === target) {
+async function toggleMicTest() {
+  if (micTester.running) {
     stopMicTest();
     return;
   }
-  stopMicTest();
-  activeMicTarget = target;
 
-  const isHome = target === 'home';
-  const btn = isHome ? els.btnQuickMicTest : els.btnSettingsMicTest;
-  const panel = isHome ? els.homeMicPanel : els.settingsMicPanel;
-  const label = isHome ? els.homeMicLabel : els.settingsMicLabel;
-  const secEl = isHome ? els.homeMicSec : els.settingsMicSec;
-  const fillEl = isHome ? els.homeMicFill : els.settingsMicFill;
-  const hintEl = isHome ? els.homeMicHint : els.settingsMicHint;
-
-  panel.hidden = false;
-  fillEl.style.width = '0%';
-  label.textContent = 'Включаю микрофон...';
-  secEl.textContent = '5 с';
-  btn.textContent = 'Остановить проверку';
+  els.settingsMicPanel.hidden = false;
+  els.settingsMicFill.style.width = '0%';
+  els.settingsMicLabel.textContent = 'Скажи что-нибудь';
+  els.settingsMicSec.textContent = '5 с';
+  els.settingsMicHint.textContent = '';
+  els.btnSettingsMicTest.textContent = 'Остановить проверку';
 
   let maxDb = -100;
 
@@ -399,32 +386,24 @@ async function toggleMicTest(target) {
       onLevel: ({ db, remaining }) => {
         if (db > maxDb) maxDb = db;
         const pct = Math.max(3, Math.min(100, ((db + 75) / 60) * 100));
-        fillEl.style.width = `${pct.toFixed(0)}%`;
-        secEl.textContent = `${Math.ceil(remaining)} с`;
-        label.textContent = db > -42 ? 'Отлично слышно' : 'Слушаю... скажи что-нибудь';
+        els.settingsMicFill.style.width = `${pct.toFixed(0)}%`;
+        els.settingsMicSec.textContent = `${Math.ceil(remaining)} с`;
+        els.settingsMicLabel.textContent = db > -42 ? 'Слышно хорошо' : 'Скажи что-нибудь';
       },
       onDone: () => {
-        activeMicTarget = null;
-        btn.textContent = isHome ? 'Проверить микрофон (5 сек)' : 'Проверить сейчас';
-        secEl.textContent = 'Готово';
-        label.textContent = maxDb > -52 ? 'Микрофон работает хорошо' : 'Звук очень тихий';
-        hintEl.textContent =
-          maxDb > -52
-            ? 'Можно спокойно запускать запись на ночь.'
-            : 'Проверь, не закрыт ли микрофон чехлом или подушкой.';
+        els.btnSettingsMicTest.textContent = 'Проверить микрофон';
+        els.settingsMicSec.textContent = 'Готово';
+        els.settingsMicLabel.textContent = maxDb > -52 ? 'Микрофон работает' : 'Звук очень тихий';
+        els.settingsMicHint.textContent = maxDb > -52 ? '' : 'Проверь, не закрыт ли микрофон чехлом';
       },
     });
   } catch (err) {
     stopMicTest();
-    showToast(explainMicError(err), 4200);
+    showToast(explainMicError(err), 4000);
   }
 }
 
 // --- Ночная запись и OLED-экран ---
-
-function updateNightClock() {
-  els.nightClock.textContent = formatTime(Date.now());
-}
 
 async function startNightRecording() {
   if (state.recording) return;
@@ -434,29 +413,24 @@ async function startNightRecording() {
   els.btnStartRecord.disabled = true;
   try {
     state.recordingStartedAt = Date.now();
-    // ВАЖНО: recorder.start вызывается синхронно в обработчике click.
     await recorder.start(state.settings);
 
     state.recording = true;
     state.extraDim = false;
     els.nightOverlay.classList.remove('extra-dim');
     els.btnNightDim.textContent = 'Тусклее';
-    els.nightStatus.textContent = 'Калибрую тишину... 15 с';
+    els.nightStatus.textContent = 'Настройка фона, 15 с';
     els.nightDot.classList.remove('recording');
     els.nightLevelBar.style.width = '4%';
-    els.nightStats.textContent = 'Отрывков: 0';
+    els.nightStats.textContent = '0 отрывков';
     els.nightWarning.hidden = true;
     els.holdStopFill.style.width = '0%';
     els.holdStopLabel.textContent = 'Удерживай, чтобы остановить';
 
-    updateNightClock();
-    clearInterval(state.clockTimer);
-    state.clockTimer = setInterval(updateNightClock, 1000);
-
+    updateClocks();
     els.nightOverlay.hidden = false;
-    setThemeColor('#000000');
   } catch (err) {
-    showToast(explainMicError(err), 4500);
+    showToast(explainMicError(err), 4200);
   } finally {
     els.btnStartRecord.disabled = false;
   }
@@ -465,29 +439,23 @@ async function startNightRecording() {
 async function stopNightRecording() {
   if (!state.recording) return;
   state.recording = false;
-  clearInterval(state.clockTimer);
-  state.clockTimer = null;
 
-  els.holdStopLabel.textContent = 'Сохраняю...';
+  els.holdStopLabel.textContent = 'Сохраняю';
   const finished = await recorder.stop();
 
   els.nightOverlay.hidden = true;
-  setThemeColor('#0b0d14');
   await refreshStorageLine();
 
   if (finished) {
     await openNightDetail(finished.id);
     if (finished.clipCount > 0) {
-      showToast(
-        `Сохранено ${finished.clipCount} ${pluralRu(finished.clipCount, 'отрывок', 'отрывка', 'отрывков')}`
-      );
+      showToast(`Сохранено ${formatClipCountText(finished.clipCount)}`);
     } else {
-      showToast('Ночь сохранена. Звуков громче фона не было.');
+      showToast('Запись сохранена, громких звуков не было');
     }
   }
 }
 
-// Долгое нажатие (~1.5 сек) на кнопку остановки, чтобы не нажать во сне.
 function setupHoldToStop() {
   const HOLD_MS = 1500;
   let activePointerId = null;
@@ -524,7 +492,7 @@ function setupHoldToStop() {
     e.preventDefault();
     activePointerId = e.pointerId;
     holdStart = performance.now();
-    els.holdStopLabel.textContent = 'Держи ещё чуть-чуть...';
+    els.holdStopLabel.textContent = 'Держи ещё';
     try { els.btnHoldStop.setPointerCapture(e.pointerId); } catch {}
     rafId = requestAnimationFrame(tick);
   });
@@ -540,99 +508,81 @@ function setupHoldToStop() {
   els.btnHoldStop.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
-// --- Список ночей (утренний экран) ---
+// --- Список ночей ---
 
 async function renderNightsList() {
   const sessions = await listSessions();
   const { bytes, clips, nights } = summarizeStorage(sessions);
 
   if (nights === 0) {
-    els.storageSummary.textContent = 'Пока нет записей';
+    els.storageSummary.textContent = '';
     els.nightsList.replaceChildren();
+    els.nightsList.hidden = true;
     els.nightsEmpty.hidden = false;
     els.tabNightsBadge.hidden = true;
     return;
   }
 
   els.nightsEmpty.hidden = true;
+  els.nightsList.hidden = false;
   els.storageSummary.textContent =
-    `${nights} ${pluralRu(nights, 'ночь', 'ночи', 'ночей')}, ` +
-    `${clips} ${pluralRu(clips, 'отрывок', 'отрывка', 'отрывков')} (${formatBytes(bytes)})`;
+    `${nights} ${pluralRu(nights, 'ночь', 'ночи', 'ночей')}, ${formatClipCountText(clips)}, ${formatBytes(bytes)}`;
   els.tabNightsBadge.textContent = nights > 99 ? '99+' : String(nights);
   els.tabNightsBadge.hidden = false;
 
   const frag = document.createDocumentFragment();
   for (const s of sessions) {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'night-card';
-    card.addEventListener('click', () => openNightDetail(s.id));
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'night-row';
+    row.addEventListener('click', () => openNightDetail(s.id));
 
     const main = document.createElement('div');
-    main.className = 'night-card-main';
+    main.className = 'night-row-main';
 
-    const top = document.createElement('div');
-    top.className = 'night-card-top';
-
-    const dateSpan = document.createElement('span');
-    dateSpan.className = 'night-card-date';
-    dateSpan.textContent = s.source === 'import' && s.fileName
-      ? s.fileName
+    const title = document.createElement('div');
+    title.className = 'night-row-title';
+    title.textContent = s.source === 'import' && s.fileName
+      ? cleanFileTitle(s.fileName)
       : formatNightDate(s.startedAt);
-    top.appendChild(dateSpan);
-
-    const timeSpan = document.createElement('span');
-    timeSpan.className = 'night-card-time';
-    const endT = s.endedAt || s.startedAt;
-    timeSpan.textContent = `${formatTime(s.startedAt)}-${formatTime(endT)}`;
-    top.appendChild(timeSpan);
 
     const meta = document.createElement('div');
-    meta.className = 'night-card-meta';
-
+    meta.className = 'night-row-meta';
+    const endT = s.endedAt || s.startedAt;
     const durSec = Math.max(0, (endT - s.startedAt) / 1000);
-    const durSpan = document.createElement('span');
-    durSpan.textContent = formatDuration(durSec);
-    meta.appendChild(durSpan);
-
-    if (s.source === 'import') {
-      const impBadge = document.createElement('span');
-      impBadge.className = 'badge badge-import';
-      impBadge.textContent = 'Из файла';
-      meta.appendChild(impBadge);
-    }
+    const metaSpan = document.createElement('span');
+    metaSpan.textContent = `${formatTime(s.startedAt)}-${formatTime(endT)}, ${formatDuration(durSec)}`;
+    meta.appendChild(metaSpan);
 
     const intCount = Array.isArray(s.interruptions) ? s.interruptions.length : 0;
     if (intCount > 0) {
-      const warnBadge = document.createElement('span');
-      warnBadge.className = 'badge badge-warn';
-      warnBadge.textContent = intCount === 1 ? 'Была пауза' : `Пауз: ${intCount}`;
-      meta.appendChild(warnBadge);
+      const pauseSpan = document.createElement('span');
+      pauseSpan.className = 'pause-tag';
+      pauseSpan.textContent = intCount === 1 ? 'была пауза' : `${intCount} ${pluralRu(intCount, 'пауза', 'паузы', 'пауз')}`;
+      meta.appendChild(pauseSpan);
     }
 
-    main.appendChild(top);
+    main.appendChild(title);
     main.appendChild(meta);
 
     const right = document.createElement('div');
-    right.className = 'night-card-right';
+    right.className = 'night-row-right';
 
-    const countPill = document.createElement('span');
-    const cCount = s.clipCount || 0;
-    countPill.className = `clip-count-pill${cCount === 0 ? ' zero' : ''}`;
-    countPill.textContent = String(cCount);
-    countPill.title = `${cCount} ${pluralRu(cCount, 'отрывок', 'отрывка', 'отрывков')}`;
-    right.appendChild(countPill);
+    const countEl = document.createElement('span');
+    countEl.className = 'night-row-count';
+    countEl.textContent = String(s.clipCount || 0);
+    right.appendChild(countEl);
 
     const chev = document.createElement('span');
     chev.className = 'chevron';
     chev.setAttribute('aria-hidden', 'true');
     chev.innerHTML =
-      '<svg viewBox="0 0 20 20" width="18" height="18" fill="none"><path d="M8 5l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      '<svg viewBox="0 0 20 20" width="16" height="16" fill="none"><path d="M8 5l5 5-5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     right.appendChild(chev);
 
-    card.appendChild(main);
-    card.appendChild(right);
-    frag.appendChild(card);
+    row.appendChild(main);
+    row.appendChild(right);
+    frag.appendChild(row);
   }
 
   els.nightsList.replaceChildren(frag);
@@ -648,10 +598,11 @@ function renderNightDetail() {
   const endT = s.endedAt || s.startedAt;
   const durSec = Math.max(0, (endT - s.startedAt) / 1000);
 
-  els.detailDate.textContent =
-    s.source === 'import' && s.fileName ? s.fileName : formatNightDate(s.startedAt);
+  els.detailDate.textContent = s.source === 'import' && s.fileName
+    ? cleanFileTitle(s.fileName)
+    : formatNightDate(s.startedAt);
   els.detailMeta.textContent =
-    `${formatTime(s.startedAt)}-${formatTime(endT)} · ${formatDuration(durSec)} · ${formatBytes(s.totalBytes || 0)}`;
+    `${formatTime(s.startedAt)}-${formatTime(endT)}, ${formatDuration(durSec)}, ${formatBytes(s.totalBytes || 0)}`;
 
   const ints = Array.isArray(s.interruptions) ? s.interruptions : [];
   if (ints.length > 0) {
@@ -667,27 +618,27 @@ function renderNightDetail() {
     els.detailInterruptions.hidden = true;
   }
 
-  // Рисуем график на следующем кадре, чтобы canvas уже получил актуальные размеры.
   requestAnimationFrame(() => drawLoudnessChart(els.nightChart, s, clips));
 
-  els.detailClipsTitle.textContent =
-    clips.length > 0
-      ? `Отрывки (${clips.length})`
-      : 'Отрывки';
+  els.detailClipsTitle.textContent = clips.length > 0
+    ? `Отрывки (${clips.length})`
+    : 'Отрывки';
 
   if (clips.length === 0) {
     els.clipsList.replaceChildren();
+    els.clipsList.hidden = true;
     els.clipsEmpty.hidden = false;
     return;
   }
 
   els.clipsEmpty.hidden = true;
+  els.clipsList.hidden = false;
   const frag = document.createDocumentFragment();
 
   for (const clip of clips) {
-    const card = document.createElement('div');
-    card.className = 'clip-card';
-    card.dataset.clipId = String(clip.id);
+    const wrap = document.createElement('div');
+    wrap.className = 'clip-row-wrap';
+    wrap.dataset.clipId = String(clip.id);
 
     const row = document.createElement('div');
     row.className = 'clip-row';
@@ -702,9 +653,6 @@ function renderNightDetail() {
     const info = document.createElement('div');
     info.className = 'clip-info';
 
-    const timeRow = document.createElement('div');
-    timeRow.className = 'clip-time-row';
-
     const timeEl = document.createElement('span');
     timeEl.className = 'clip-time';
     timeEl.textContent = formatTimeWithSec(clip.startedAt);
@@ -713,24 +661,8 @@ function renderNightDetail() {
     durEl.className = 'clip-dur';
     durEl.textContent = formatClipDuration(clip.duration);
 
-    timeRow.appendChild(timeEl);
-    timeRow.appendChild(durEl);
-
-    const dotsWrap = document.createElement('div');
-    dotsWrap.className = 'loud-dots';
-    const dotsCount = loudnessDots(
-      clip.peakDb ?? -40,
-      clip.floorDb ?? s.floorDb ?? -65
-    );
-    dotsWrap.setAttribute('aria-label', `Громкость ${dotsCount} из 5`);
-    for (let i = 1; i <= 5; i++) {
-      const dot = document.createElement('span');
-      dot.className = `loud-dot${i <= dotsCount ? ' on' : ''}`;
-      dotsWrap.appendChild(dot);
-    }
-
-    info.appendChild(timeRow);
-    info.appendChild(dotsWrap);
+    info.appendChild(timeEl);
+    info.appendChild(durEl);
 
     const actions = document.createElement('div');
     actions.className = 'clip-actions';
@@ -762,9 +694,12 @@ function renderNightDetail() {
 
     const progBar = document.createElement('div');
     progBar.className = 'clip-progress-bar';
+    const progTrack = document.createElement('div');
+    progTrack.className = 'clip-progress-track';
     const progFill = document.createElement('div');
     progFill.className = 'clip-progress-fill';
-    progBar.appendChild(progFill);
+    progTrack.appendChild(progFill);
+    progBar.appendChild(progTrack);
 
     progBar.addEventListener('click', (e) => {
       if (state.playingClipId !== clip.id) return;
@@ -782,16 +717,16 @@ function renderNightDetail() {
     progWrap.appendChild(progBar);
     progWrap.appendChild(progTime);
 
-    card.appendChild(row);
-    card.appendChild(progWrap);
-    frag.appendChild(card);
+    wrap.appendChild(row);
+    wrap.appendChild(progWrap);
+    frag.appendChild(wrap);
   }
 
   els.clipsList.replaceChildren(frag);
 }
 
 function getClipCard(clipId) {
-  return els.clipsList.querySelector(`.clip-card[data-clip-id="${clipId}"]`);
+  return els.clipsList.querySelector(`.clip-row-wrap[data-clip-id="${clipId}"]`);
 }
 
 function updateClipCardPlayingUi(clipId, isPlaying, currentTime = 0, duration = 0) {
@@ -837,7 +772,6 @@ function stopPlayback() {
 async function togglePlayClip(clip) {
   const player = els.player;
 
-  // Если нажали на уже загруженный клип — пауза/продолжение синхронно в жесте!
   if (state.playingClipId === clip.id && state.activeObjectUrl) {
     if (!player.paused) {
       player.pause();
@@ -847,20 +781,18 @@ async function togglePlayClip(clip) {
         await player.play();
         updateClipCardPlayingUi(clip.id, true, player.currentTime, player.duration || clip.duration);
       } catch {
-        showToast('Не удалось воспроизвести звук.');
+        showToast('Не удалось включить звук');
       }
     }
     return;
   }
 
-  // Переключаемся на новый клип.
   const prevId = state.playingClipId;
   state.playingClipId = null;
   if (prevId != null) updateClipCardPlayingUi(prevId, false, 0, 0);
 
   const reqSeq = ++state.playSeq;
 
-  // Разблокируем <audio> синхронно в момент касания на iOS Safari до await IndexedDB.
   if (!state.audioUnlocked) {
     try {
       player.muted = true;
@@ -879,9 +811,9 @@ async function togglePlayClip(clip) {
   }
 
   const blob = await getClipBlob(clip.id);
-  if (reqSeq !== state.playSeq) return; // пользователь успел нажать другой клип
+  if (reqSeq !== state.playSeq) return;
   if (!blob) {
-    showToast('Аудиоданные этого отрывка не найдены.');
+    showToast('Файл отрывка не найден');
     return;
   }
 
@@ -898,7 +830,7 @@ async function togglePlayClip(clip) {
     updateClipCardPlayingUi(clip.id, true, 0, clip.duration);
   } catch {
     state.playingClipId = null;
-    showToast('Нажми ещё раз, чтобы включить звук.');
+    showToast('Нажми ещё раз, чтобы включить звук');
   }
 }
 
@@ -906,7 +838,7 @@ async function shareClip(clip) {
   try {
     const blob = await getClipBlob(clip.id);
     if (!blob) {
-      showToast('Не удалось прочитать файл.');
+      showToast('Не удалось прочитать файл');
       return;
     }
     const name = clipFilename(clip.startedAt);
@@ -918,7 +850,6 @@ async function shareClip(clip) {
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return;
-        // иначе падаем в скачивание
       }
     }
 
@@ -932,7 +863,7 @@ async function shareClip(clip) {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     showToast('Файл сохранён');
   } catch {
-    showToast('Не удалось сохранить файл.');
+    showToast('Не удалось сохранить файл');
   }
 }
 
@@ -946,15 +877,15 @@ async function handleDeleteClip(clip) {
     refreshStorageLine();
     showToast('Отрывок удалён');
   } catch {
-    showToast('Не удалось удалить отрывок.');
+    showToast('Не удалось удалить отрывок');
   }
 }
 
 async function handleDeleteNight() {
   if (!state.openSessionId) return;
   const ok = await showConfirm({
-    title: 'Удалить эту ночь?',
-    body: 'Все отрывки и график за эту ночь удалятся с телефона без возможности вернуть.',
+    title: 'Удалить ночь',
+    body: 'Все отрывки этой ночи удалятся с телефона',
     okText: 'Удалить',
   });
   if (!ok) return;
@@ -969,7 +900,7 @@ async function handleDeleteNight() {
     switchTab('nights');
     showToast('Ночь удалена');
   } catch {
-    showToast('Не удалось удалить ночь.');
+    showToast('Не удалось удалить ночь');
   }
 }
 
@@ -981,7 +912,7 @@ async function handleImportFile(file) {
   els.btnImportFile.disabled = true;
   els.importProgress.hidden = false;
   els.importProgressFill.style.width = '4%';
-  els.importProgressText.textContent = 'Читаю файл...';
+  els.importProgressText.textContent = 'Читаю файл';
 
   try {
     const session = await importAudioFile(file, state.settings, ({ pct, text }) => {
@@ -993,11 +924,11 @@ async function handleImportFile(file) {
     await openNightDetail(session.id);
     showToast(
       session.clipCount > 0
-        ? `Найдено ${session.clipCount} ${pluralRu(session.clipCount, 'отрывок', 'отрывка', 'отрывков')}`
-        : 'Файл разобран, громких звуков не нашлось.'
+        ? `Найдено ${formatClipCountText(session.clipCount)}`
+        : 'Громких звуков не нашлось'
     );
   } catch (err) {
-    showToast(err?.message || 'Не удалось разобрать файл.', 4800);
+    showToast(err?.message || 'Не удалось разобрать файл', 4500);
   } finally {
     state.importing = false;
     els.btnImportFile.disabled = false;
@@ -1009,15 +940,15 @@ async function handleImportFile(file) {
 // --- Иконки SVG ---
 
 function iconPlay() {
-  return '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
+  return '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
 }
 
 function iconPause() {
-  return '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2"/></svg>';
+  return '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2"/></svg>';
 }
 
 function iconShare() {
-  return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M12 3v12m0-12L8 7m4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M12 3v12m0-12L8 7m4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 
 function iconTrash() {
@@ -1031,19 +962,8 @@ function bindEvents() {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  els.btnDismissChecklist.addEventListener('click', () => {
-    state.settings = saveSettings({ checklistDismissed: true });
-    applyChecklistUi();
-  });
-
-  els.btnShowChecklist.addEventListener('click', () => {
-    state.settings = saveSettings({ checklistDismissed: false });
-    applyChecklistUi();
-  });
-
   els.btnStartRecord.addEventListener('click', () => startNightRecording());
-  els.btnQuickMicTest.addEventListener('click', () => toggleMicTest('home'));
-  els.btnSettingsMicTest.addEventListener('click', () => toggleMicTest('settings'));
+  els.btnSettingsMicTest.addEventListener('click', () => toggleMicTest());
 
   els.btnNightDim.addEventListener('click', () => {
     state.extraDim = !state.extraDim;
@@ -1062,7 +982,6 @@ function bindEvents() {
     if (file) handleImportFile(file);
   });
 
-  // Сегментные контролы настроек.
   document.querySelectorAll('.segmented').forEach((group) => {
     const key = group.dataset.setting;
     group.addEventListener('click', async (e) => {
@@ -1082,7 +1001,6 @@ function bindEvents() {
     });
   });
 
-  // События аудиоплеера.
   els.player.addEventListener('timeupdate', () => {
     if (state.playingClipId == null) return;
     const clip = state.openClips.find((c) => c.id === state.playingClipId);
@@ -1098,7 +1016,6 @@ function bindEvents() {
     updateClipCardPlayingUi(id, false, 0, 0);
   });
 
-  // Модалка подтверждения.
   els.btnConfirmCancel.addEventListener('click', () => closeConfirm(false));
   els.btnConfirmOk.addEventListener('click', () => closeConfirm(true));
   els.confirmModal.addEventListener('click', (e) => {
@@ -1115,8 +1032,10 @@ function bindEvents() {
 }
 
 async function init() {
-  applyChecklistUi();
   applySettingsUi();
+  updateClocks();
+  state.clockTimer = setInterval(updateClocks, 1000);
+
   if (isIosSafariNotStandalone()) {
     els.installTip.hidden = false;
   }
@@ -1132,7 +1051,6 @@ async function init() {
   await runAutoPrune();
   await refreshStorageLine();
 
-  // Локальный демо-режим по параметру ?demo=1 (работает, если рядом лежит tests/test-night-demo.wav).
   if (new URLSearchParams(window.location.search).get('demo') === '1') {
     try {
       const url = new URL(window.location.href);
@@ -1151,7 +1069,7 @@ async function init() {
         await handleImportFile(demoFile);
       }
     } catch {
-      // Демо-файл отсутствует в продакшене — просто игнорируем
+      // Демо-файл есть только локально
     }
   }
 }

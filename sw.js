@@ -1,7 +1,6 @@
-// Service Worker для офлайн-работы. Все пути строго относительные,
-// чтобы приложение работало и из корня, и из подпапки GitHub Pages.
+// Service Worker для офлайн-работы. Все пути относительные.
 
-const CACHE_NAME = 'sleep-recorder-v3';
+const CACHE_NAME = 'sleep-recorder-v5';
 
 const ASSETS = [
   './',
@@ -46,7 +45,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Навигационные запросы: сначала сеть (чтобы обновления подтягивались), при офлайне — кэш.
+  // Сначала сеть, чтобы HTML, CSS и JS всегда совпадали по версиям; при офлайне — кэш.
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -62,17 +61,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Статика: cache-first с фоновым обновлением, если сеть доступна.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
+    fetch(req)
+      .then((res) => {
         if (res && res.ok && res.type === 'basic') {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
         }
         return res;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });
