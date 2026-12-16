@@ -90,8 +90,8 @@ export function drawLoudnessChart(canvas, session, clips = []) {
 
   // Заливка под линией.
   const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
-  grad.addColorStop(0, 'rgba(125, 122, 255, 0.28)');
-  grad.addColorStop(1, 'rgba(125, 122, 255, 0.01)');
+  grad.addColorStop(0, 'rgba(130, 168, 255, 0.24)');
+  grad.addColorStop(1, 'rgba(130, 168, 255, 0.01)');
 
   const firstX = xOf(pts[0].t);
   const firstY = yOf(pts[0].avgDb);
@@ -111,7 +111,7 @@ export function drawLoudnessChart(canvas, session, clips = []) {
   for (const pt of pts) {
     ctx.lineTo(xOf(pt.t), yOf(pt.avgDb));
   }
-  ctx.strokeStyle = 'rgba(125, 122, 255, 0.9)';
+  ctx.strokeStyle = 'rgba(130, 168, 255, 0.9)';
   ctx.lineWidth = 1.6;
   ctx.lineJoin = 'round';
   ctx.stroke();

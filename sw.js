@@ -1,6 +1,6 @@
 // Service Worker для офлайн-работы. Все пути относительные.
 
-const CACHE_NAME = 'sleep-recorder-v5';
+const CACHE_NAME = 'sleep-recorder-v6';
 
 const ASSETS = [
   './',

@@ -18,10 +18,10 @@
 <body>
   <div class="app" id="app">
     <main class="content" id="main-content">
-      <!-- Ночь -->
-      <section class="view view-night active" id="view-night" aria-label="Ночь">
+      <!-- Главная -->
+      <section class="view view-night active" id="view-night" aria-label="Сон">
         <header class="page-header">
-          <h1>Ночь</h1>
+          <h1>Сонный диктофон</h1>
         </header>
 
         <div class="night-stage">
@@ -38,23 +38,38 @@
           </div>
         </div>
 
-        <footer class="home-footnote">
-          <p>Поставь телефон на зарядку и не блокируй экран</p>
-          <p class="home-install-note" id="install-tip" hidden>
-            Чтобы открывать без браузера, нажми в Safari Поделиться и На экран Домой
-          </p>
-        </footer>
+        <div class="home-bottom">
+          <button type="button" class="ios-group last-night-btn" id="btn-last-night" hidden>
+            <div class="last-night-main">
+              <span class="last-night-kicker">Последняя запись</span>
+              <span class="last-night-title" id="last-night-title"></span>
+            </div>
+            <div class="last-night-right">
+              <span class="last-night-count" id="last-night-count"></span>
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M8 5l5 5-5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </button>
+
+          <footer class="home-footnote">
+            <p>Телефон на зарядку, экран не блокировать</p>
+            <p class="home-install-note" id="install-tip" hidden>
+              Чтобы открывать без браузера, нажми в Safari Поделиться и На экран Домой
+            </p>
+          </footer>
+        </div>
       </section>
 
       <!-- Записи -->
       <section class="view" id="view-nights" aria-label="Записи">
-        <header class="page-header page-header-row">
-          <div>
+        <header class="page-header">
+          <div class="page-title-bar">
             <h1>Записи</h1>
-            <p class="page-sub" id="storage-summary"></p>
+            <button type="button" class="pill-action-btn" id="btn-import-file">Из файла</button>
+            <input type="file" id="import-file-input" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg" hidden>
           </div>
-          <button type="button" class="nav-action-btn" id="btn-import-file">Из файла</button>
-          <input type="file" id="import-file-input" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg" hidden>
+          <p class="page-sub" id="storage-summary"></p>
         </header>
 
         <div class="ios-group import-progress" id="import-progress" hidden>
@@ -178,26 +193,28 @@
 
     <!-- Нижняя панель -->
     <nav class="tabbar" id="tabbar" aria-label="Разделы">
-      <button type="button" class="tab-btn active" data-tab="night">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
-          <path d="M18 14.8A7 7 0 0 1 9.2 6a7 7 0 1 0 9.6 9.6c-.2-.2-.5-.5-.8-.8Z" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>Ночь</span>
-      </button>
-      <button type="button" class="tab-btn" data-tab="nights">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
-          <path d="M4 12h2.5M9 7v10M13 4v16M17 9v6M20 12h0" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-        </svg>
-        <span>Записи</span>
-        <span class="tab-badge" id="tab-nights-badge" hidden></span>
-      </button>
-      <button type="button" class="tab-btn" data-tab="settings">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.75"/>
-          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>Настройки</span>
-      </button>
+      <div class="tabbar-inner">
+        <button type="button" class="tab-btn active" data-tab="night">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+            <path d="M18 14.8A7 7 0 0 1 9.2 6a7 7 0 1 0 9.6 9.6c-.2-.2-.5-.5-.8-.8Z" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Сон</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="nights">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+            <path d="M4 12h2.5M9 7v10M13 4v16M17 9v6M20 12h0" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+          <span>Записи</span>
+          <span class="tab-badge" id="tab-nights-badge" hidden></span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.75"/>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Настройки</span>
+        </button>
+      </div>
     </nav>
   </div>
 

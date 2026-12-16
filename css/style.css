@@ -1,14 +1,14 @@
 :root {
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --surface-pressed: #2c2c2e;
-  --surface-control: #2c2c2e;
-  --separator: rgba(255, 255, 255, 0.09);
-  --text: #f5f5f7;
+  --bg: #0a0a0c;
+  --surface: #18181b;
+  --surface-pressed: #252529;
+  --surface-control: #27272a;
+  --separator: rgba(255, 255, 255, 0.08);
+  --text: #f4f4f6;
   --text-secondary: #8e8e93;
   --text-tertiary: #636366;
-  --accent: #7d7aff;
-  --accent-soft: rgba(125, 122, 255, 0.16);
+  --accent: #82a8ff;
+  --accent-soft: rgba(130, 168, 255, 0.16);
   --red: #ff453a;
   --red-soft: rgba(255, 69, 58, 0.16);
   --green: #30d158;
@@ -79,7 +79,7 @@ button:focus-visible {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: calc(14px + var(--safe-top)) calc(16px + var(--safe-right)) 24px calc(16px + var(--safe-left));
-  max-width: 540px;
+  max-width: 480px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -103,7 +103,7 @@ button:focus-visible {
 
 h1 {
   margin: 0;
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.15;
@@ -124,35 +124,38 @@ p {
   padding: 6px 2px 14px;
 }
 
-.page-header-row {
+.page-title-bar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
 .page-sub {
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: 14px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-.nav-action-btn {
-  color: var(--accent);
-  font-size: 16px;
+.pill-action-btn {
+  padding: 7px 13px;
+  min-height: 34px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
   font-weight: 500;
-  padding: 8px 4px;
-  min-height: 40px;
   white-space: nowrap;
+  transition: background 0.12s ease;
 }
 
-.nav-action-btn:active {
-  opacity: 0.55;
+.pill-action-btn:active {
+  background: var(--surface-pressed);
 }
 
-.nav-action-btn:disabled {
-  opacity: 0.4;
+.pill-action-btn:disabled {
+  opacity: 0.45;
 }
 
 .section-caption {
@@ -244,9 +247,59 @@ p {
   color: var(--text-secondary);
 }
 
+.home-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.last-night-btn {
+  width: 100%;
+  text-align: left;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: background 0.12s ease;
+}
+
+.last-night-btn:active {
+  background: var(--surface-pressed);
+}
+
+.last-night-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.last-night-kicker {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.last-night-title {
+  font-size: 15px;
+  font-weight: 550;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.last-night-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
 .home-footnote {
   text-align: center;
-  padding: 8px 12px 4px;
+  padding: 4px 12px 2px;
   font-size: 13px;
   color: var(--text-tertiary);
   display: flex;
@@ -351,9 +404,10 @@ p {
 }
 
 .night-row-count {
-  font-size: 15px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .chevron {
@@ -715,13 +769,18 @@ p {
 
 /* Нижняя панель */
 .tabbar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  background: rgba(18, 18, 20, 0.88);
+  background: rgba(16, 16, 19, 0.92);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--separator);
   padding: 6px calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
+}
+
+.tabbar-inner {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 480px;
+  margin: 0 auto;
 }
 
 .tab-btn {

@@ -65,6 +65,9 @@ const els = {
   homeClock: $('home-clock'),
   homeDate: $('home-date'),
   btnStartRecord: $('btn-start-record'),
+  btnLastNight: $('btn-last-night'),
+  lastNightTitle: $('last-night-title'),
+  lastNightCount: $('last-night-count'),
   installTip: $('install-tip'),
 
   storageSummary: $('storage-summary'),
@@ -122,6 +125,7 @@ const els = {
 const state = {
   settings: loadSettings(),
   activeTab: 'night',
+  lastSessionId: null,
   openSessionId: null,
   openSession: null,
   openClips: [],
@@ -144,6 +148,17 @@ function formatClipCountText(count) {
 
 function cleanFileTitle(name) {
   return String(name || 'Запись из файла').replace(/\.(wav|m4a|mp3|aac|ogg|mp4|webm)$/i, '');
+}
+
+function sessionDisplayTitle(s) {
+  return s.source === 'import' && s.fileName
+    ? cleanFileTitle(s.fileName)
+    : formatNightDate(s.startedAt);
+}
+
+function countRealInterruptions(s) {
+  const ints = Array.isArray(s?.interruptions) ? s.interruptions : [];
+  return ints.filter((item) => item && item.kind !== 'visible' && item.kind !== 'resumed').length;
 }
 
 const recorder = new NightRecorder({
@@ -349,8 +364,17 @@ async function refreshStorageLine() {
     if (nights > 0) {
       els.tabNightsBadge.textContent = nights > 99 ? '99+' : String(nights);
       els.tabNightsBadge.hidden = false;
+      const latest = sessions[0];
+      state.lastSessionId = latest.id;
+      els.lastNightTitle.textContent = sessionDisplayTitle(latest);
+      els.lastNightCount.textContent = latest.clipCount > 0
+        ? formatClipCountText(latest.clipCount)
+        : 'тихо';
+      els.btnLastNight.hidden = false;
     } else {
       els.tabNightsBadge.hidden = true;
+      state.lastSessionId = null;
+      els.btnLastNight.hidden = true;
     }
   } catch {
     // ignore
@@ -542,9 +566,7 @@ async function renderNightsList() {
 
     const title = document.createElement('div');
     title.className = 'night-row-title';
-    title.textContent = s.source === 'import' && s.fileName
-      ? cleanFileTitle(s.fileName)
-      : formatNightDate(s.startedAt);
+    title.textContent = sessionDisplayTitle(s);
 
     const meta = document.createElement('div');
     meta.className = 'night-row-meta';
@@ -554,7 +576,7 @@ async function renderNightsList() {
     metaSpan.textContent = `${formatTime(s.startedAt)}-${formatTime(endT)}, ${formatDuration(durSec)}`;
     meta.appendChild(metaSpan);
 
-    const intCount = Array.isArray(s.interruptions) ? s.interruptions.length : 0;
+    const intCount = countRealInterruptions(s);
     if (intCount > 0) {
       const pauseSpan = document.createElement('span');
       pauseSpan.className = 'pause-tag';
@@ -570,7 +592,9 @@ async function renderNightsList() {
 
     const countEl = document.createElement('span');
     countEl.className = 'night-row-count';
-    countEl.textContent = String(s.clipCount || 0);
+    countEl.textContent = (s.clipCount || 0) > 0
+      ? formatClipCountText(s.clipCount)
+      : 'тихо';
     right.appendChild(countEl);
 
     const chev = document.createElement('span');
@@ -963,6 +987,9 @@ function bindEvents() {
   });
 
   els.btnStartRecord.addEventListener('click', () => startNightRecording());
+  els.btnLastNight.addEventListener('click', () => {
+    if (state.lastSessionId) openNightDetail(state.lastSessionId);
+  });
   els.btnSettingsMicTest.addEventListener('click', () => toggleMicTest());
 
   els.btnNightDim.addEventListener('click', () => {

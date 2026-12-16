@@ -352,6 +352,7 @@ export class NightRecorder {
     if (!this.running) return;
     if (document.visibilityState === 'hidden') {
       this.wasInterrupted = true;
+      this._hiddenAt = Date.now();
       this.engine?.flush('interrupted');
       this._logInterruption('hidden', 'Экран погас или приложение свернули');
     } else if (document.visibilityState === 'visible') {
@@ -361,11 +362,21 @@ export class NightRecorder {
       }
       const track = this.stream?.getAudioTracks?.()[0];
       if (!track || track.readyState === 'ended') {
-        this._logInterruption('ended-on-return', 'Микрофон остановился, пока приложение было в фоне');
+        this._logInterruption('ended-on-return', 'Микрофон остановился в фоне');
         this.cb.onMicLost?.();
       } else if (this.wasInterrupted) {
         this.wasInterrupted = false;
-        this._logInterruption('visible', 'Приложение снова на экране');
+        const hiddenMs = this._hiddenAt ? Date.now() - this._hiddenAt : 0;
+        this._hiddenAt = 0;
+        const ints = this.session?.interruptions;
+        if (hiddenMs < 3500 && ints && ints.length && ints[ints.length - 1].kind === 'hidden') {
+          // Короткое переключение на 1-3 секунды, микрофон жив — не пугаем паузой.
+          ints.pop();
+          this._checkpoint();
+          this.cb.onInterruption?.({ t: Date.now(), kind: 'visible', text: '' }, ints.length);
+        } else {
+          this._logInterruption('visible', 'Приложение снова на экране');
+        }
       }
     }
   }
