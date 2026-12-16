@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Сонный диктофон">
+  <meta name="format-detection" content="telephone=no">
+  <title>Сонный диктофон</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <main class="content" id="main-content">
+      <!-- Вкладка 1: Ночь -->
+      <section class="view active" id="view-night" aria-label="Ночь">
+        <header class="hero">
+          <div class="hero-moon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+              <path d="M31.6 31.4A13.5 13.5 0 0 1 16.6 11a13.5 13.5 0 1 0 19.4 18.8 13.4 13.4 0 0 1-4.4 1.6Z" fill="#e6b873"/>
+              <circle cx="34" cy="13" r="2" fill="#f3d8a7"/>
+              <circle cx="39" cy="20" r="1.2" fill="#95a0b8"/>
+            </svg>
+          </div>
+          <h1>Сонный диктофон</h1>
+          <p class="hero-sub">Ловит разговоры во сне, храп и сопение, а тишину не сохраняет.</p>
+        </header>
+
+        <div class="privacy-pill">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M6 9V6.5a4 4 0 1 1 8 0V9m-9 0h10a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 15 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span>Все записи хранятся только на этом телефоне и никуда не отправляются</span>
+        </div>
+
+        <div class="card checklist-card" id="checklist-card">
+          <div class="card-head">
+            <h2>Перед сном</h2>
+            <button type="button" class="text-btn" id="btn-dismiss-checklist">Скрыть</button>
+          </div>
+          <ul class="checklist">
+            <li>
+              <span class="check-num">1</span>
+              <span>Поставь телефон на зарядку, чтобы не сел до утра</span>
+            </li>
+            <li>
+              <span class="check-num">2</span>
+              <span>Не блокируй экран и не сворачивай приложение, иначе iPhone отключит микрофон</span>
+            </li>
+            <li>
+              <span class="check-num">3</span>
+              <span>Положи телефон рядом на тумбочку, экран сам станет почти чёрным</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="checklist-restore" id="checklist-restore" hidden>
+          <button type="button" class="text-btn muted-link" id="btn-show-checklist">Показать памятку перед сном</button>
+        </div>
+
+        <div class="cta-block">
+          <button type="button" class="btn-primary btn-record" id="btn-start-record">
+            <span class="btn-record-dot" aria-hidden="true"></span>
+            <span>Начать запись</span>
+          </button>
+
+          <button type="button" class="btn-secondary" id="btn-quick-mic-test">
+            Проверить микрофон (5 сек)
+          </button>
+
+          <div class="mic-test-panel" id="home-mic-panel" hidden>
+            <div class="mic-test-top">
+              <span id="home-mic-label">Слушаю... скажи что-нибудь</span>
+              <span class="mic-test-sec" id="home-mic-sec">5 с</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill" id="home-mic-fill"></div>
+            </div>
+            <div class="mic-test-hint" id="home-mic-hint">Если полоска реагирует на голос, всё работает.</div>
+          </div>
+        </div>
+
+        <div class="card install-tip" id="install-tip" hidden>
+          <div class="install-tip-title">Удобнее как приложение</div>
+          <p>В Safari нажми Поделиться внизу и выбери На экран Домой. Так записи будут открываться в один тап и без панели браузера.</p>
+        </div>
+      </section>
+
+      <!-- Вкладка 2: Записи -->
+      <section class="view" id="view-nights" aria-label="Записи">
+        <header class="view-header">
+          <div>
+            <h1>Записи</h1>
+            <p class="view-sub" id="storage-summary">Пока нет ночей</p>
+          </div>
+          <button type="button" class="btn-chip" id="btn-import-file">Разобрать файл</button>
+          <input type="file" id="import-file-input" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg" hidden>
+        </header>
+
+        <div class="card import-progress" id="import-progress" hidden>
+          <div class="import-progress-text" id="import-progress-text">Читаю файл...</div>
+          <div class="meter-track">
+            <div class="meter-fill" id="import-progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="nights-list" id="nights-list"></div>
+
+        <div class="empty-state" id="nights-empty" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+              <circle cx="24" cy="24" r="20" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4"/>
+              <path d="M29 29a9.5 9.5 0 0 1-10.5-14.2 9.5 9.5 0 1 0 13.7 13.2c-1 .6-2.1 1-3.2 1Z" fill="currentColor" opacity="0.65"/>
+            </svg>
+          </div>
+          <p class="empty-title">Здесь появятся твои ночи</p>
+          <p class="empty-desc">Утром откроешь эту вкладку и услышишь только те моменты, когда были звуки. Или можешь разобрать уже готовую запись из Диктофона.</p>
+        </div>
+      </section>
+
+      <!-- Детальный экран одной ночи -->
+      <section class="view" id="view-detail" aria-label="Ночь подробно">
+        <header class="detail-header">
+          <button type="button" class="icon-btn" id="btn-detail-back" aria-label="Назад к списку">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+              <path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <div class="detail-titles">
+            <h1 id="detail-date">Ночь</h1>
+            <p class="detail-sub" id="detail-meta"></p>
+          </div>
+          <button type="button" class="icon-btn danger-icon" id="btn-delete-night" aria-label="Удалить ночь">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M4 7h16m-2 0-.8 11.2A2 2 0 0 1 15.2 20H8.8a2 2 0 0 1-2-1.8L6 7m3 0V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </header>
+
+        <div class="card interruption-card" id="detail-interruptions" hidden>
+          <div class="interruption-head">Были паузы в записи</div>
+          <ul class="interruption-list" id="detail-interruption-list"></ul>
+        </div>
+
+        <div class="card chart-card">
+          <div class="chart-head">
+            <span>Громкость за ночь</span>
+            <span class="chart-legend">точки: пойманные звуки</span>
+          </div>
+          <canvas id="night-chart" class="night-chart"></canvas>
+        </div>
+
+        <div class="clips-section-head">
+          <h2 id="detail-clips-title">Отрывки</h2>
+        </div>
+
+        <div class="clips-list" id="clips-list"></div>
+
+        <div class="empty-state compact" id="clips-empty" hidden>
+          <p class="empty-title">Ночь прошла тихо</p>
+          <p class="empty-desc">Звуков громче обычного фона не было. Если кажется, что микрофон пропустил тихий шёпот, попробуй высокую чувствительность в Настройках.</p>
+        </div>
+      </section>
+
+      <!-- Вкладка 3: Настройки -->
+      <section class="view" id="view-settings" aria-label="Настройки">
+        <header class="view-header">
+          <div>
+            <h1>Настройки</h1>
+            <p class="view-sub">Всё сохраняется автоматически</p>
+          </div>
+        </header>
+
+        <div class="card settings-card">
+          <div class="setting-group">
+            <label class="setting-label">Чувствительность микрофона</label>
+            <div class="segmented" role="group" aria-label="Чувствительность" data-setting="sensitivity">
+              <button type="button" class="seg-btn" data-value="low">Низкая</button>
+              <button type="button" class="seg-btn" data-value="medium">Средняя</button>
+              <button type="button" class="seg-btn" data-value="high">Высокая</button>
+            </div>
+            <p class="setting-hint" id="sensitivity-hint"></p>
+          </div>
+
+          <div class="setting-divider"></div>
+
+          <div class="setting-group">
+            <label class="setting-label">Максимум на один отрывок</label>
+            <div class="segmented" role="group" aria-label="Длина отрывка" data-setting="maxClipSec">
+              <button type="button" class="seg-btn" data-value="30">30 сек</button>
+              <button type="button" class="seg-btn" data-value="60">60 сек</button>
+              <button type="button" class="seg-btn" data-value="120">120 сек</button>
+            </div>
+            <p class="setting-hint">Если звук идёт долго, запись нарежется кусочками не длиннее этого лимита.</p>
+          </div>
+
+          <div class="setting-divider"></div>
+
+          <div class="setting-group">
+            <label class="setting-label">Удалять старые ночи автоматически</label>
+            <div class="segmented segmented-4" role="group" aria-label="Автоудаление" data-setting="retainDays">
+              <button type="button" class="seg-btn" data-value="0">Выкл</button>
+              <button type="button" class="seg-btn" data-value="7">7 дн</button>
+              <button type="button" class="seg-btn" data-value="14">14 дн</button>
+              <button type="button" class="seg-btn" data-value="30">30 дн</button>
+            </div>
+            <p class="setting-hint">Старые записи убираются сами, чтобы не забивать память iPhone.</p>
+          </div>
+        </div>
+
+        <div class="card settings-card">
+          <div class="setting-group">
+            <label class="setting-label">Проверка микрофона</label>
+            <p class="setting-hint">Быстрый тест на 5 секунд. Поговори обычным голосом и шёпотом на расстоянии вытянутой руки.</p>
+            <button type="button" class="btn-secondary mt-8" id="btn-settings-mic-test">Проверить сейчас</button>
+            <div class="mic-test-panel" id="settings-mic-panel" hidden>
+              <div class="mic-test-top">
+                <span id="settings-mic-label">Слушаю...</span>
+                <span class="mic-test-sec" id="settings-mic-sec">5 с</span>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="settings-mic-fill"></div>
+              </div>
+              <div class="mic-test-hint" id="settings-mic-hint">Уровень обновляется в реальном времени.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card settings-card privacy-card">
+          <div class="setting-label">Приватность и память</div>
+          <p class="setting-hint">Аудио не покидает твой телефон. Приложение работает без интернета и не требует аккаунта или подписки.</p>
+          <p class="setting-hint mt-8" id="settings-storage-line">Занято 0 КБ.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Нижняя навигация -->
+    <nav class="tabbar" id="tabbar" aria-label="Разделы">
+      <button type="button" class="tab-btn active" data-tab="night">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+          <path d="M18 14.8A7 7 0 0 1 9.2 6a7 7 0 1 0 9.6 9.6c-.2-.2-.5-.5-.8-.8Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Ночь</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="nights">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+          <path d="M4 12h2.5M9 7v10M13 4v16M17 9v6M20 12h0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span>Записи</span>
+        <span class="tab-badge" id="tab-nights-badge" hidden></span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Настройки</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Полноэкранный OLED-экран ночной записи -->
+  <div class="night-overlay" id="night-overlay" hidden aria-live="polite">
+    <div class="night-top-bar">
+      <span class="night-wakelock" id="night-wakelock">Экран не гаснет</span>
+      <button type="button" class="night-dim-btn" id="btn-night-dim">Тусклее</button>
+    </div>
+
+    <div class="night-center">
+      <div class="night-clock" id="night-clock">00:00</div>
+
+      <div class="night-status-row">
+        <span class="night-dot" id="night-dot" aria-hidden="true"></span>
+        <span class="night-status" id="night-status">Калибрую тишину...</span>
+      </div>
+
+      <div class="night-level-track" aria-hidden="true">
+        <div class="night-level-bar" id="night-level-bar"></div>
+      </div>
+
+      <div class="night-stats" id="night-stats">Отрывков: 0</div>
+      <div class="night-warning" id="night-warning" hidden></div>
+    </div>
+
+    <div class="night-bottom">
+      <button type="button" class="hold-stop-btn" id="btn-hold-stop">
+        <span class="hold-stop-fill" id="hold-stop-fill" aria-hidden="true"></span>
+        <span class="hold-stop-label" id="hold-stop-label">Удерживай, чтобы остановить</span>
+      </button>
+      <p class="night-hint">Не блокируй телефон. Просто положи его рядом.</p>
+    </div>
+  </div>
+
+  <!-- Модалка подтверждения -->
+  <div class="modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-sheet">
+      <h2 id="confirm-title">Удалить ночь?</h2>
+      <p id="confirm-body">Все отрывки этой ночи пропадут с телефона.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btn-confirm-cancel">Отмена</button>
+        <button type="button" class="btn-danger" id="btn-confirm-ok">Удалить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Уведомление-тост -->
+  <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+
+  <!-- Единый аудиоплеер для надёжного воспроизведения на iOS Safari -->
+  <audio id="clip-player" playsinline preload="auto"></audio>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
