@@ -174,7 +174,17 @@ p {
   overflow: hidden;
 }
 
-/* Вкладка Ночь */
+.view-night .page-header {
+  text-align: center;
+  padding: 10px 0 0;
+}
+
+.view-night .page-header h1 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-secondary);
+}
 .night-stage {
   flex: 1;
   display: flex;
