@@ -11,7 +11,7 @@ import {
   normalize,
   encodeWav,
 } from './dsp.js';
-import { addClip, putSession } from './db.js';
+import { addClip, putSession, deleteSession } from './db.js';
 import { openM4aTrack, readSampleSlice, buildMiniM4a } from './m4a-slicer.js';
 
 export const MAX_GENERIC_IMPORT_BYTES = 40 * 1024 * 1024;
@@ -36,8 +36,9 @@ function mixToMonoSlice(audioBuf, start, end) {
 }
 
 async function saveImportedClip(session, clip) {
-  const normalized = normalize(clip.samples);
-  const wav = encodeWav(normalized, TARGET_RATE);
+  const samples = clip.samples.slice();
+  normalize(samples);
+  const wav = encodeWav(samples, TARGET_RATE);
   session.clipCount = (session.clipCount || 0) + 1;
   session.totalBytes = (session.totalBytes || 0) + wav.byteLength;
 
@@ -194,6 +195,9 @@ async function importM4aStreaming(file, track, settings, onProgress) {
       });
       await yieldToUi();
     }
+  } catch (err) {
+    try { await deleteSession(session.id); } catch {}
+    throw err;
   } finally {
     try { await ctx.close(); } catch {}
   }
@@ -306,35 +310,40 @@ export async function importAudioFile(file, settings, onProgress = () => {}) {
   const chunkLen = Math.max(4096, Math.round(sr));
   let lastYield = performance.now();
 
-  for (let off = 0; off < totalSamples; off += chunkLen) {
-    const end = Math.min(totalSamples, off + chunkLen);
-    const mono = mixToMonoSlice(audioBuf, off, end);
-    const down = resampler.process(mono);
-    const blockEndWall = baseTime + (end / sr) * 1000;
-    if (down.length > 0) engine.push(down, blockEndWall);
+  try {
+    for (let off = 0; off < totalSamples; off += chunkLen) {
+      const end = Math.min(totalSamples, off + chunkLen);
+      const mono = mixToMonoSlice(audioBuf, off, end);
+      const down = resampler.process(mono);
+      const blockEndWall = baseTime + (end / sr) * 1000;
+      if (down.length > 0) engine.push(down, blockEndWall);
 
+      while (pendingClips.length > 0) {
+        await saveImportedClip(session, pendingClips.shift());
+      }
+
+      if (performance.now() - lastYield > 40) {
+        const pct = 20 + Math.round((end / totalSamples) * 75);
+        onProgress({
+          stage: 'scan',
+          pct,
+          text: `Ищу звуки... ${pct}% (найдено ${session.clipCount})`,
+        });
+        await yieldToUi();
+        lastYield = performance.now();
+      }
+    }
+
+    engine.flush('stop');
     while (pendingClips.length > 0) {
       await saveImportedClip(session, pendingClips.shift());
     }
 
-    if (performance.now() - lastYield > 40) {
-      const pct = 20 + Math.round((end / totalSamples) * 75);
-      onProgress({
-        stage: 'scan',
-        pct,
-        text: `Ищу звуки... ${pct}% (найдено ${session.clipCount})`,
-      });
-      await yieldToUi();
-      lastYield = performance.now();
-    }
+    await putSession(session);
+  } catch (err) {
+    try { await deleteSession(session.id); } catch {}
+    throw err;
   }
-
-  engine.flush('stop');
-  while (pendingClips.length > 0) {
-    await saveImportedClip(session, pendingClips.shift());
-  }
-
-  await putSession(session);
   onProgress({ stage: 'done', pct: 100, text: 'Готово' });
   return session;
 }
