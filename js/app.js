@@ -548,7 +548,7 @@ async function stopNightRecording() {
     if (durSec >= 7200 && hour >= 13 && hour < 18) {
       showToast(`Вот теперь реально доброе. ${countPart}`, 4200);
     } else if (durSec >= 7200 && hour >= 5 && hour < 13) {
-      showToast(`Доброе утро, Кира. ${countPart}`, 4200);
+      showToast(`Доброе утро, Кира топ. ${countPart}`, 4200);
     } else if (finished.clipCount > 0) {
       showToast(`Сохранено ${formatClipCountText(finished.clipCount)}`);
     } else {
