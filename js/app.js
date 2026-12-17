@@ -94,6 +94,8 @@ const els = {
   nightChart: $('night-chart'),
   detailClipsTitle: $('detail-clips-title'),
   btnExportPodcast: $('btn-export-podcast'),
+  clipsSortBar: $('clips-sort-bar'),
+  sortButtons: Array.from(document.querySelectorAll('.sort-btn')),
   clipsList: $('clips-list'),
   clipsEmpty: $('clips-empty'),
 
@@ -142,6 +144,7 @@ const state = {
   openSessionId: null,
   openSession: null,
   openClips: [],
+  clipSort: 'time',
   recording: false,
   recordingStartedAt: 0,
   clockTimer: null,
@@ -311,6 +314,10 @@ async function openNightDetail(sessionId) {
   state.openSessionId = sessionId;
   state.openSession = session;
   state.openClips = clips;
+  state.clipSort = 'time';
+  for (const b of els.sortButtons) {
+    b.classList.toggle('active', b.dataset.sort === 'time');
+  }
 
   for (const [key, node] of Object.entries(els.views)) {
     node.classList.toggle('active', key === 'detail');
@@ -718,6 +725,7 @@ function renderNightDetail() {
     ? `Отрывки (${clips.length})`
     : 'Отрывки';
   els.btnExportPodcast.hidden = clips.length < 2;
+  els.clipsSortBar.hidden = clips.length < 2;
 
   if (clips.length === 0) {
     els.clipsList.replaceChildren();
@@ -728,9 +736,12 @@ function renderNightDetail() {
 
   els.clipsEmpty.hidden = true;
   els.clipsList.hidden = false;
+  const displayClips = state.clipSort === 'loud'
+    ? clips.slice().sort((a, b) => (b.peakDb ?? -200) - (a.peakDb ?? -200))
+    : clips;
   const frag = document.createDocumentFragment();
 
-  for (const clip of clips) {
+  for (const clip of displayClips) {
     const wrap = document.createElement('div');
     wrap.className = 'clip-row-wrap';
     wrap.dataset.clipId = String(clip.id);
@@ -1171,6 +1182,27 @@ function bindEvents() {
   els.btnDetailBack.addEventListener('click', () => switchTab('nights'));
   els.btnDeleteNight.addEventListener('click', () => handleDeleteNight());
   els.btnExportPodcast.addEventListener('click', () => exportNightPodcast());
+
+  els.sortButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.sort;
+      if (!next || state.clipSort === next) return;
+      state.clipSort = next;
+      for (const b of els.sortButtons) {
+        b.classList.toggle('active', b.dataset.sort === next);
+      }
+      renderNightDetail();
+      if (state.playingClipId != null) {
+        const clip = state.openClips.find((c) => c.id === state.playingClipId);
+        updateClipCardPlayingUi(
+          state.playingClipId,
+          !els.player.paused,
+          els.player.currentTime,
+          els.player.duration || clip?.duration || 0
+        );
+      }
+    });
+  });
 
   // Пасхалка: тап по «Файлы Киры» в настройках или 5 быстрых тапов по часам.
   els.btnKiraEaster.addEventListener('click', () => openKiraModal());

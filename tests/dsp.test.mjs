@@ -13,6 +13,7 @@ import {
   frameDb,
   loudnessDots,
   SENSITIVITY_DB,
+  MIN_TRIGGER_DB,
 } from '../js/dsp.js';
 
 import {
@@ -449,4 +450,40 @@ test('m4a-slicer round-trips synthetic mini-M4A and preserves sample offsets & d
   const sub = await readSampleSlice(blob, parsed, 4, 5);
   assert.equal(sub.byteLength, 5 * 32);
   assert.deepEqual(sub, payload.subarray(4 * 32, 9 * 32));
+});
+
+test('ClipEngine ignores bedroom micro-noises and brief ticks while catching real speech', () => {
+  const clips = [];
+  const eng = new ClipEngine({
+    sampleRate: TARGET_RATE,
+    calibrationSec: 3,
+    sensitivityDb: SENSITIVITY_DB.medium,
+    minTriggerDb: MIN_TRIGGER_DB.medium,
+    preRollSec: 2,
+    quietEndSec: 2.5,
+    attackFrames: 4,
+    onClip: (c) => clips.push(c),
+  });
+  let t = 1_700_000_000_000;
+  const pushTone = (sec, amp) => {
+    const s = makeSine(300, TARGET_RATE, sec, amp);
+    t += sec * 1000;
+    eng.push(s, t);
+  };
+
+  // Тихая комната (-60 dBFS, amp ~0.0014)
+  pushTone(4, 0.0014);
+  // Микро-шорох (-46 dBFS, amp ~0.007 — выше фона на +14 dB, но ниже minTriggerDb -38 dB)
+  pushTone(3, 0.007);
+  pushTone(3, 0.0014);
+  // Короткий 100 мс щелчок (-20 dBFS, но < attackFrames=4)
+  pushTone(0.1, 0.14);
+  pushTone(3, 0.0014);
+  // Настоящий голос (-22 dBFS, 1.5 сек)
+  pushTone(1.5, 0.11);
+  pushTone(4, 0.0014);
+  eng.flush('stop');
+
+  assert.equal(clips.length, 1);
+  assert.ok(clips[0].duration >= 4 && clips[0].duration <= 7);
 });

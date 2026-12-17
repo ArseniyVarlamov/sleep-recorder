@@ -564,6 +564,30 @@ p {
   opacity: 0.45;
 }
 
+.sort-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #141417;
+}
+
+.sort-btn {
+  min-height: 32px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.sort-btn.active {
+  background: #2c2c30;
+  color: var(--text);
+}
+
 /* Список отрывков */
 .clips-list {
   margin-bottom: 16px;

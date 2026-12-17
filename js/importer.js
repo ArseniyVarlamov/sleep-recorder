@@ -6,6 +6,7 @@
 import {
   TARGET_RATE,
   SENSITIVITY_DB,
+  MIN_TRIGGER_DB,
   Resampler,
   ClipEngine,
   normalize,
@@ -76,6 +77,7 @@ async function importM4aStreaming(file, track, settings, onProgress) {
   const sensitivity = settings.sensitivity || 'medium';
   const maxClipSec = settings.maxClipSec || 60;
   const sensitivityDb = SENSITIVITY_DB[sensitivity] ?? SENSITIVITY_DB.medium;
+  const minTriggerDb = MIN_TRIGGER_DB[sensitivity] ?? MIN_TRIGGER_DB.medium;
 
   const session = {
     id: `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -102,8 +104,10 @@ async function importM4aStreaming(file, track, settings, onProgress) {
     sampleRate: TARGET_RATE,
     calibrationSec: calibSec,
     sensitivityDb,
-    preRollSec: 3,
-    quietEndSec: 4,
+    minTriggerDb,
+    preRollSec: 2,
+    quietEndSec: 2.5,
+    attackFrames: 4,
     maxClipSec,
     levelWindowSec: durationSec < 120 ? 10 : 30,
     onCalibrated: (floorDb) => {
@@ -261,6 +265,7 @@ export async function importAudioFile(file, settings, onProgress = () => {}) {
   const sensitivity = settings.sensitivity || 'medium';
   const maxClipSec = settings.maxClipSec || 60;
   const sensitivityDb = SENSITIVITY_DB[sensitivity] ?? SENSITIVITY_DB.medium;
+  const minTriggerDb = MIN_TRIGGER_DB[sensitivity] ?? MIN_TRIGGER_DB.medium;
 
   const session = {
     id: `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -288,8 +293,10 @@ export async function importAudioFile(file, settings, onProgress = () => {}) {
     sampleRate: TARGET_RATE,
     calibrationSec: calibSec,
     sensitivityDb,
-    preRollSec: 3,
-    quietEndSec: 4,
+    minTriggerDb,
+    preRollSec: 2,
+    quietEndSec: 2.5,
+    attackFrames: 4,
     maxClipSec,
     levelWindowSec: durationSec < 120 ? 10 : 30,
     onCalibrated: (floorDb) => {

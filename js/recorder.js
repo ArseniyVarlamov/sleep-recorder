@@ -9,6 +9,7 @@
 import {
   TARGET_RATE,
   SENSITIVITY_DB,
+  MIN_TRIGGER_DB,
   Resampler,
   ClipEngine,
   normalize,
@@ -138,13 +139,16 @@ export class NightRecorder {
     };
 
     const sensitivityDb = SENSITIVITY_DB[this.session.sensitivity] ?? SENSITIVITY_DB.medium;
+    const minTriggerDb = MIN_TRIGGER_DB[this.session.sensitivity] ?? MIN_TRIGGER_DB.medium;
     this.resampler = new Resampler(ctx.sampleRate || 48000, TARGET_RATE);
     this.engine = new ClipEngine({
       sampleRate: TARGET_RATE,
       calibrationSec: 15,
       sensitivityDb,
-      preRollSec: 3,
-      quietEndSec: 4,
+      minTriggerDb,
+      preRollSec: 2,
+      quietEndSec: 2.5,
+      attackFrames: 4,
       maxClipSec: this.session.maxClipSec,
       levelWindowSec: 30,
       onCalibrated: (floorDb) => {

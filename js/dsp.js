@@ -156,7 +156,8 @@ export function normalize(samples, targetPeak = 0.9, maxGain = 20) {
   return { gain };
 }
 
-export const SENSITIVITY_DB = { low: 16, medium: 10, high: 6 };
+export const SENSITIVITY_DB = { low: 22, medium: 16, high: 11 };
+export const MIN_TRIGGER_DB = { low: -32, medium: -38, high: -45 };
 
 function percentile(arr, p) {
   if (!arr.length) return -100;
@@ -172,11 +173,12 @@ export class ClipEngine {
     this.frame = Math.round(this.sr * FRAME_SEC);
     this.calibrationSec = opts.calibrationSec ?? 15;
     this.sensitivityDb = opts.sensitivityDb ?? SENSITIVITY_DB.medium;
-    this.preRollSec = opts.preRollSec ?? 3;
-    this.quietEndSec = opts.quietEndSec ?? 4;
+    this.minTriggerDb = opts.minTriggerDb ?? -Infinity;
+    this.preRollSec = opts.preRollSec ?? 2;
+    this.quietEndSec = opts.quietEndSec ?? 2.5;
     this.maxClipSec = opts.maxClipSec ?? 60;
     this.minFloorDb = opts.minFloorDb ?? -80;
-    this.attackFrames = opts.attackFrames ?? 2;
+    this.attackFrames = opts.attackFrames ?? 4;
     this.hysteresisDb = opts.hysteresisDb ?? 3;
     this.levelWindowSec = opts.levelWindowSec ?? 30;
     this.onClip = opts.onClip ?? (() => {});
@@ -199,7 +201,9 @@ export class ClipEngine {
     this.win = { sumPow: 0, n: 0, max: -200, startSample: 0 };
   }
 
-  get threshold() { return this.floor === null ? Infinity : this.floor + this.sensitivityDb; }
+  get threshold() {
+    return this.floor === null ? Infinity : Math.max(this.minTriggerDb, this.floor + this.sensitivityDb);
+  }
   get calibrated() { return this.floor !== null; }
 
   setSensitivityDb(db) { this.sensitivityDb = db; }
@@ -239,7 +243,7 @@ export class ClipEngine {
       this.ring.push(fr);
       this.calib.push(db);
       if (this.calib.length * fr.length >= this.calibrationSec * this.sr) {
-        this.floor = Math.max(this.minFloorDb, percentile(this.calib, 0.2));
+        this.floor = Math.max(this.minFloorDb, percentile(this.calib, 0.5));
         this.calib = [];
         this.state = 'idle';
         this.onCalibrated(this.floor);
@@ -256,8 +260,8 @@ export class ClipEngine {
       } else {
         this.aboveCount = 0;
         this.attackPeak = -200;
-        // медленная подстройка фона: вниз быстро, вверх медленно
-        const k = db < this.floor ? 0.05 : 0.002;
+        // плавная подстройка фона без резкого провала в самые тихие ямы
+        const k = db < this.floor ? 0.01 : 0.004;
         this.floor = Math.max(this.minFloorDb, this.floor + (db - this.floor) * k);
       }
       this.ring.push(fr);
@@ -324,9 +328,9 @@ export class ClipEngine {
     // всю ночь подряд кусками по минуте.
     if (reason === 'max') {
       this.cappedInRow++;
-      const p30 = percentile(c.allDbs, 0.3);
-      if (this.cappedInRow >= 2 && p30 > this.threshold - this.hysteresisDb) {
-        this.floor = p30;
+      const p50 = percentile(c.allDbs, 0.5);
+      if (this.cappedInRow >= 2 && p50 > this.threshold - this.hysteresisDb) {
+        this.floor = p50;
       }
     } else this.cappedInRow = 0;
 
